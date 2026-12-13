@@ -1,30 +1,30 @@
 import type { Metadata } from "next";
-import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-const jakarta = Plus_Jakarta_Sans({
-  variable: "--font-geist-sans",
+const inter = Inter({
+  variable: "--font-inter",
   subsets: ["latin"],
 });
 
 const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-geist-mono",
+  variable: "--font-jetbrains-mono",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "RackGuard — India Cloud FinOps, Latency & DPDP Act 2023 Workbench",
+  title: "RackGuard — Enterprise India FinOps & DPDP Compliance Platform",
   description:
-    "Static analyzer + Adaption AI architect for Indian cloud startups: detect DPDP Act 2023 PII/residency leaks, USD-to-INR egress traps, and India latency bottlenecks.",
+    "Enterprise cloud architecture auditor for Indian engineering teams: detect DPDP Act 2023 residency/PII violations, USD-to-INR egress waste, and latency bottlenecks.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${jakarta.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${inter.variable} ${jetbrainsMono.variable} h-full dark antialiased`}
     >
-      <body className="min-h-full bg-[#f8fafc] text-[#0f172a] font-sans selection:bg-emerald-200 selection:text-emerald-950">
+      <body className="min-h-full bg-[#0b0c0e] text-[#f3f4f6] font-sans selection:bg-emerald-500/25 selection:text-emerald-200">
         {children}
       </body>
     </html>

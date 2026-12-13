@@ -5,23 +5,29 @@ import { analyzeStack } from "@/lib/analyzer";
 import { STACK_PRESETS, StackPreset } from "@/lib/presets";
 import { AdaptionRemediation, FileInput, ScanResult } from "@/lib/types";
 import {
-  ArrowRight,
+  Activity,
   Code2,
+  Cpu,
   Download,
+  FileCode2,
   FolderGit2,
+  IndianRupee,
   Layers,
+  LayoutDashboard,
   Loader2,
+  Menu,
   Play,
   ShieldCheck,
-  Sparkles,
+  X,
 } from "lucide-react";
 import { ScoreCards } from "./ScoreCards";
 import { TopologyMap } from "./TopologyMap";
 import { FindingsLedger } from "./FindingsLedger";
 import { AdaptionPanel } from "./AdaptionPanel";
+import { StatusBadge } from "./ui/Primitives";
 
-type SourceMode = "presets" | "github" | "custom";
-type ViewTab = "overview" | "inspector" | "adaption";
+type SourceMode = "presets" | "github" | "editor";
+type NavSection = "overview" | "architecture" | "finops" | "findings" | "ai-architect";
 
 const INITIAL_PRESET = STACK_PRESETS[0];
 const INITIAL_SCAN = analyzeStack({
@@ -40,6 +46,20 @@ const PRESET_SCORES = STACK_PRESETS.map((p) => ({
     files: p.files,
   }).overallScore,
 }));
+
+const MODELS = [
+  { id: "gemma-4-26b-a4b-it", label: "gemma-4-26b-a4b-it" },
+  { id: "qwen3.8-27b", label: "qwen3.8-27b" },
+  { id: "deepseek-v4-flash", label: "deepseek-v4-flash" },
+];
+
+const NAV_ITEMS: { id: NavSection; label: string; icon: typeof LayoutDashboard }[] = [
+  { id: "overview", label: "Executive Overview", icon: LayoutDashboard },
+  { id: "architecture", label: "Architecture & Latency", icon: Activity },
+  { id: "finops", label: "USD-to-INR FinOps", icon: IndianRupee },
+  { id: "findings", label: "Findings Ledger", icon: ShieldCheck },
+  { id: "ai-architect", label: "AI Architect", icon: Cpu },
+];
 
 function buildMarkdownReport(
   scan: ScanResult,
@@ -78,9 +98,14 @@ function buildMarkdownReport(
 
 export function RackGuardApp() {
   const [sourceMode, setSourceMode] = useState<SourceMode>("presets");
-  const [viewTab, setViewTab] = useState<ViewTab>("overview");
+  const [activeNav, setActiveNav] = useState<NavSection>("overview");
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
   const [activePresetId, setActivePresetId] = useState<string>(INITIAL_PRESET.id);
   const [files, setFiles] = useState<FileInput[]>(INITIAL_PRESET.files);
+  const [selectedFile, setSelectedFile] = useState<string>(
+    INITIAL_PRESET.files[0]?.path || ""
+  );
   const [scan, setScan] = useState<ScanResult>(INITIAL_SCAN);
   const [simulateOptimized, setSimulateOptimized] = useState(false);
 
@@ -166,6 +191,7 @@ export function RackGuardApp() {
   const handleSelectPreset = (preset: StackPreset) => {
     setActivePresetId(preset.id);
     setFiles(preset.files);
+    setSelectedFile(preset.files[0]?.path || "");
     setGithubError(null);
     const nextScan = analyzeStack({
       projectName: preset.name,
@@ -197,6 +223,7 @@ export function RackGuardApp() {
         throw new Error(data.error || "GitHub scan failed.");
       }
       setFiles(data.files);
+      setSelectedFile(data.files[0]?.path || "");
       setScan(data.scan);
       void runAdaptionRemediation(data.scan, data.files);
     } catch (err) {
@@ -213,7 +240,9 @@ export function RackGuardApp() {
     if (nonEmpty.length === 0) return;
     const nextScan = analyzeStack({
       projectName:
-        sourceMode === "custom" ? customProjectName.trim() || "Custom Stack" : scan.projectName,
+        sourceMode === "editor"
+          ? customProjectName.trim() || "Custom Stack"
+          : scan.projectName,
       sourceType: "paste",
       sourceLabel: `${nonEmpty.length} edited file(s)`,
       files: nonEmpty,
@@ -233,179 +262,337 @@ export function RackGuardApp() {
     URL.revokeObjectURL(url);
   };
 
-  return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-900">
-      {/* Top Studio Header */}
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-900 text-emerald-400">
+  const jumpToSection = (section: NavSection) => {
+    setActiveNav(section);
+    setMobileMenuOpen(false);
+    const el = document.getElementById(section);
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const totalLines = scan.scannedFiles.reduce((s, f) => s + f.lines, 0);
+
+  const sidebarBody = (
+    <div className="flex h-full flex-col justify-between">
+      <div className="space-y-6 overflow-y-auto pr-1">
+        {/* Brand Identity */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[#262932] bg-[#16181d] text-emerald-400">
               <ShieldCheck className="h-4 w-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-bold tracking-tight text-slate-900">
-                  RackGuard
-                </span>
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-600">
-                  INDIA FINOPS &amp; DPDP 2023
-                </span>
+              <div className="text-sm font-semibold tracking-tight text-[#f3f4f6]">
+                RackGuard
               </div>
-              <p className="hidden text-xs text-slate-500 sm:block">
-                Pre-deploy auditor for USD-to-INR egress traps, India latency &amp; PII leaks
-              </p>
+              <div className="text-[11px] text-[#6b7280]">
+                FinOps &amp; DPDP Platform
+              </div>
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="inline-flex h-7 w-7 items-center justify-center rounded border border-[#262932] text-[#9ca3af] lg:hidden"
+            aria-label="Close navigation"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
 
-          {/* Primary Workspace Tabs */}
-          <nav className="flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 p-1 text-xs">
-            <button
-              type="button"
-              onClick={() => setViewTab("overview")}
-              className={`rounded-md px-3 py-1.5 font-semibold transition ${
-                viewTab === "overview"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Overview &amp; Simulator
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewTab("inspector")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold transition ${
-                viewTab === "inspector"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              Code Inspector
-              <span className="rounded-full bg-rose-100 px-1.5 py-0.2 font-mono text-[10px] font-bold text-rose-700">
-                {scan.findings.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewTab("adaption")}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-semibold transition ${
-                viewTab === "adaption"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-600 hover:text-slate-900"
-              }`}
-            >
-              <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
-              Adaption AI Patches
-            </button>
+        {/* Primary Navigation */}
+        <div>
+          <div className="mb-2 px-2 text-[11px] font-medium text-[#6b7280]">
+            Workspace
+          </div>
+          <nav className="space-y-0.5" aria-label="Dashboard sections">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              const active = activeNav === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => jumpToSection(item.id)}
+                  className={`flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] font-medium transition-colors ${
+                    active
+                      ? "bg-[#1c1f26] text-[#f3f4f6]"
+                      : "text-[#9ca3af] hover:bg-[#16181d] hover:text-[#f3f4f6]"
+                  }`}
+                >
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      active ? "text-emerald-400" : "text-[#6b7280]"
+                    }`}
+                  />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
           </nav>
+        </div>
 
-          {/* Right Actions */}
-          <div className="flex items-center gap-2">
-            <span className="hidden items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-700 md:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600" />
-              {remediation?.telemetry.mode === "live-adaption"
-                ? `Adaption Live · ${(remediation.telemetry.latencyMs / 1000).toFixed(1)}s`
-                : "Adaption Ready"}
-            </span>
+        <div className="border-t border-[#262932]" />
+
+        {/* Input Source Selector */}
+        <div className="space-y-3">
+          <div className="px-2 text-[11px] font-medium text-[#6b7280]">
+            Audit Target Source
+          </div>
+          <div className="grid grid-cols-3 rounded-md border border-[#262932] bg-[#0b0c0e] p-0.5 text-xs">
             <button
               type="button"
-              onClick={handleDownloadReport}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
+              onClick={() => setSourceMode("presets")}
+              className={`flex h-7 items-center justify-center gap-1 rounded font-medium transition-colors ${
+                sourceMode === "presets"
+                  ? "bg-[#1c1f26] text-[#f3f4f6]"
+                  : "text-[#9ca3af] hover:text-[#f3f4f6]"
+              }`}
             >
-              <Download className="h-3.5 w-3.5" />
-              Export .md
+              <Layers className="h-3 w-3" />
+              Presets
             </button>
+            <button
+              type="button"
+              onClick={() => setSourceMode("github")}
+              className={`flex h-7 items-center justify-center gap-1 rounded font-medium transition-colors ${
+                sourceMode === "github"
+                  ? "bg-[#1c1f26] text-[#f3f4f6]"
+                  : "text-[#9ca3af] hover:text-[#f3f4f6]"
+              }`}
+            >
+              <FolderGit2 className="h-3 w-3" />
+              GitHub
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSourceMode("editor");
+                jumpToSection("findings");
+              }}
+              className={`flex h-7 items-center justify-center gap-1 rounded font-medium transition-colors ${
+                sourceMode === "editor"
+                  ? "bg-[#1c1f26] text-[#f3f4f6]"
+                  : "text-[#9ca3af] hover:text-[#f3f4f6]"
+              }`}
+            >
+              <Code2 className="h-3 w-3" />
+              Custom
+            </button>
+          </div>
+
+          <div className="space-y-1">
+            {STACK_PRESETS.map((preset) => {
+              const active =
+                preset.id === activePresetId && scan.sourceType === "preset";
+              const score = scoreById.get(preset.id) ?? 0;
+              const dot =
+                score >= 75
+                  ? "bg-emerald-500"
+                  : score >= 45
+                    ? "bg-amber-500"
+                    : "bg-red-500";
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setSourceMode("presets");
+                    handleSelectPreset(preset);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`w-full rounded-md border px-2.5 py-2 text-left transition-colors ${
+                    active
+                      ? "border-[#353945] bg-[#1c1f26] text-[#f3f4f6]"
+                      : "border-transparent text-[#9ca3af] hover:bg-[#16181d] hover:text-[#f3f4f6]"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 text-xs font-medium">
+                      <span className={`h-1.5 w-1.5 rounded-full ${dot}`} />
+                      {preset.name}
+                    </span>
+                    <span className="font-mono text-[11px] text-[#6b7280] tabular-nums">
+                      {score}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
-      </header>
 
-      <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6">
-        {/* Source Selection Bar */}
-        <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+        {/* Scanned Files Summary */}
+        <div>
+          <div className="mb-2 flex items-center justify-between px-2 text-[11px] font-medium text-[#6b7280]">
+            <span>Scanned Files</span>
+            <span className="font-mono tabular-nums">{totalLines} ln</span>
+          </div>
+          <div className="space-y-0.5">
+            {scan.scannedFiles.map((f) => (
               <button
-                type="button"
-                onClick={() => setSourceMode("presets")}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                  sourceMode === "presets"
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                <Layers className="h-3.5 w-3.5" />
-                Startup Stack Presets
-              </button>
-              <button
-                type="button"
-                onClick={() => setSourceMode("github")}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                  sourceMode === "github"
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                }`}
-              >
-                <FolderGit2 className="h-3.5 w-3.5" />
-                Scan Public GitHub Repo
-              </button>
-              <button
+                key={f.path}
                 type="button"
                 onClick={() => {
-                  setSourceMode("custom");
-                  setViewTab("inspector");
+                  setSelectedFile(f.path);
+                  jumpToSection("findings");
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                  sourceMode === "custom"
-                    ? "border-slate-900 bg-slate-900 text-white"
-                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                className="flex h-7 w-full items-center justify-between gap-2 rounded px-2 text-left font-mono text-xs text-[#9ca3af] transition-colors hover:bg-[#16181d] hover:text-[#f3f4f6]"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <FileCode2 className="h-3.5 w-3.5 shrink-0 text-[#6b7280]" />
+                  <span className="truncate">{f.path}</span>
+                </span>
+                <span className="shrink-0 text-[11px] text-[#6b7280] tabular-nums">
+                  {f.lines}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Status Footer */}
+      <div className="mt-4 border-t border-[#262932] pt-3">
+        <div className="flex items-center justify-between text-xs">
+          <span className="flex items-center gap-2 text-[#9ca3af]">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                remediation?.telemetry.mode === "live-adaption"
+                  ? "bg-emerald-500"
+                  : "bg-amber-500"
+              }`}
+            />
+            Adaption AI
+          </span>
+          <span className="font-mono text-[11px] text-[#6b7280]">
+            {remediation?.telemetry.mode === "live-adaption" ? "Connected" : "Ready"}
+          </span>
+        </div>
+        <div className="mt-1 truncate font-mono text-[11px] text-[#6b7280]">
+          {selectedModel}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-[#0b0c0e] text-[#f3f4f6]">
+      {/* Desktop Sidebar */}
+      <aside className="hidden w-[248px] shrink-0 border-r border-[#262932] bg-[#111215] p-4 lg:sticky lg:top-0 lg:block lg:h-screen">
+        {sidebarBody}
+      </aside>
+
+      {/* Mobile / Tablet Slide-Over Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-40 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-black/70"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-50 h-full w-[264px] border-r border-[#262932] bg-[#111215] p-4">
+            {sidebarBody}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content Shell */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top Header */}
+        <header className="sticky top-0 z-20 border-b border-[#262932] bg-[#0b0c0e]/95 backdrop-blur">
+          <div className="mx-auto flex min-h-14 max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[#262932] bg-[#16181d] text-[#f3f4f6] lg:hidden"
+                aria-label="Open navigation"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+
+              <nav
+                aria-label="Breadcrumb"
+                className="flex min-w-0 items-center gap-2 text-xs"
+              >
+                <span className="hidden text-[#6b7280] sm:inline">Workspace</span>
+                <span className="hidden text-[#6b7280] sm:inline">/</span>
+                <span className="truncate font-semibold text-[#f3f4f6]">
+                  {scan.projectName}
+                </span>
+                <span className="text-[#6b7280]">/</span>
+                <span className="text-[#9ca3af]">Audit</span>
+              </nav>
+
+              <StatusBadge tone="neutral" className="hidden font-mono md:inline-flex">
+                {scan.detectedRegion} · {scan.estimatedIndiaRttMs}ms
+              </StatusBadge>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={selectedModel}
+                onChange={(e) => {
+                  const m = e.target.value;
+                  setSelectedModel(m);
+                  void runAdaptionRemediation(scan, files, m);
+                }}
+                aria-label="Select Adaption AI Model"
+                className="h-8 rounded-md border border-[#262932] bg-[#16181d] px-2.5 font-mono text-xs text-[#f3f4f6] focus:border-[#f3f4f6] focus:outline-none"
+              >
+                {MODELS.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={simulateOptimized}
+                onClick={() => setSimulateOptimized((v) => !v)}
+                className={`inline-flex h-8 items-center gap-2 rounded-md border px-3 text-xs font-medium transition-colors ${
+                  simulateOptimized
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                    : "border-[#262932] bg-[#16181d] text-[#d1d5db] hover:border-[#353945]"
                 }`}
               >
-                <Code2 className="h-3.5 w-3.5" />
-                Edit / Paste Files
+                <span
+                  className={`inline-flex h-3.5 w-6 items-center rounded-full p-0.5 transition-colors ${
+                    simulateOptimized ? "bg-emerald-500" : "bg-[#262932]"
+                  }`}
+                >
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full bg-[#0b0c0e] transition-transform ${
+                      simulateOptimized ? "translate-x-2.5" : "translate-x-0"
+                    }`}
+                  />
+                </span>
+                <span className="whitespace-nowrap">India-First Simulation</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadReport}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#f3f4f6] px-3 text-xs font-semibold text-[#0b0c0e] transition-opacity hover:opacity-90"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export .md</span>
               </button>
             </div>
-
-            <div className="text-xs text-slate-500">
-              Active target:{" "}
-              <strong className="font-semibold text-slate-900">{scan.projectName}</strong>{" "}
-              <span className="font-mono text-slate-400">({scan.sourceLabel})</span>
-            </div>
           </div>
+        </header>
 
-          {sourceMode === "presets" && (
-            <div className="mt-3.5 grid gap-3 md:grid-cols-3">
-              {STACK_PRESETS.map((preset) => {
-                const selected = preset.id === activePresetId && scan.sourceType === "preset";
-                const score = scoreById.get(preset.id) ?? 0;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => handleSelectPreset(preset)}
-                    className={`rounded-lg border p-3.5 text-left transition ${
-                      selected
-                        ? "border-emerald-600 bg-emerald-50/40 ring-1 ring-emerald-600/20"
-                        : "border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-white"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-900">
-                        {preset.name}
-                      </span>
-                      <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 font-mono text-[11px] font-bold text-slate-700 tabular-nums">
-                        {score}/100
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                      {preset.summary}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
+        {/* Main Scroll Workspace */}
+        <main
+          id="overview"
+          className="mx-auto w-full max-w-[1360px] flex-1 space-y-6 px-4 py-6 sm:px-6 lg:px-8"
+        >
+          {/* Contextual GitHub Repo Scanner or Custom Project Name Bar */}
           {sourceMode === "github" && (
-            <div className="mt-3.5 space-y-2.5">
+            <section className="rounded-lg border border-[#262932] bg-[#16181d] p-4 space-y-3">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -418,17 +605,17 @@ export function RackGuardApp() {
                   value={repoUrl}
                   onChange={(e) => setRepoUrl(e.target.value)}
                   placeholder="https://github.com/owner/repo"
-                  className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                  className="h-9 flex-1 rounded-md border border-[#262932] bg-[#0b0c0e] px-3 font-mono text-xs text-[#f3f4f6] placeholder:text-[#6b7280] focus:border-[#f3f4f6] focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={githubLoading}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-[#f3f4f6] px-4 text-xs font-semibold text-[#0b0c0e] hover:opacity-90 disabled:opacity-50"
                 >
                   {githubLoading ? (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Scanning Repo...
+                      Scanning Repository...
                     </>
                   ) : (
                     <>
@@ -438,8 +625,9 @@ export function RackGuardApp() {
                   )}
                 </button>
               </form>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                <span>Quick try:</span>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#9ca3af]">
+                <span>Sample repositories:</span>
                 {[
                   "fastapi/full-stack-fastapi-template",
                   "vercel/next-learn",
@@ -453,143 +641,70 @@ export function RackGuardApp() {
                       setRepoUrl(full);
                       void handleScanGithub(full);
                     }}
-                    className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-100"
+                    className="rounded border border-[#262932] bg-[#111215] px-2 py-0.5 font-mono text-[11px] text-[#d1d5db] hover:border-[#353945] hover:text-[#f3f4f6]"
                   >
                     {sample}
                   </button>
                 ))}
               </div>
+
               {githubError && (
-                <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                <div className="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
                   {githubError}
                 </div>
               )}
-            </div>
+            </section>
           )}
 
-          {sourceMode === "custom" && (
-            <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-              <span>
-                Edit or add config files directly inside the{" "}
-                <strong className="text-slate-900">Code Inspector</strong> below, then click{" "}
-                <strong className="text-emerald-700">Re-Scan</strong>.
+          {sourceMode === "editor" && (
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#262932] bg-[#16181d] px-4 py-3">
+              <span className="text-xs text-[#9ca3af]">
+                Custom stack mode active — edit files in the{" "}
+                <strong className="font-medium text-[#f3f4f6]">
+                  Compliance &amp; Code Inspector
+                </strong>{" "}
+                section below and click Re-Scan.
               </span>
               <input
                 type="text"
                 value={customProjectName}
                 onChange={(e) => setCustomProjectName(e.target.value)}
                 aria-label="Custom Project Name"
-                className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="h-8 rounded-md border border-[#262932] bg-[#0b0c0e] px-2.5 text-xs text-[#f3f4f6] focus:border-[#f3f4f6] focus:outline-none"
               />
-            </div>
+            </section>
           )}
-        </section>
 
-        {/* 4-Column KPI Strip */}
-        <ScoreCards scan={scan} />
+          {/* LEVEL 1: Executive KPIs */}
+          <ScoreCards scan={scan} />
 
-        {/* Active View Tab Content */}
-        {viewTab === "overview" && (
-          <div className="space-y-6">
-            <TopologyMap
-              scan={scan}
-              simulateOptimized={simulateOptimized}
-              onToggleSimulate={() => setSimulateOptimized((v) => !v)}
-            />
+          {/* LEVEL 2 & 3: Infrastructure Intelligence & Financial Intelligence */}
+          <TopologyMap
+            scan={scan}
+            simulateOptimized={simulateOptimized}
+            onToggleSimulate={() => setSimulateOptimized((v) => !v)}
+          />
 
-            {/* Bottom Summary Row: Executive Diagnosis + Top Findings Quick Links */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-6">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 text-emerald-600" />
-                    <h2 className="text-sm font-bold text-slate-900">
-                      Adaption AI Diagnosis
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setViewTab("adaption")}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-800"
-                  >
-                    View Diffs &amp; Q&amp;A
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                {remediationLoading && !remediation ? (
-                  <div className="mt-4 flex items-center gap-2 text-xs text-slate-500">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
-                    Synthesizing architecture diagnosis...
-                  </div>
-                ) : remediation ? (
-                  <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                    {remediation.executiveDiagnosis}
-                  </p>
-                ) : null}
-              </div>
-
-              <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs lg:col-span-6">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Top Critical Violations
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setViewTab("inspector")}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-slate-900"
-                  >
-                    Inspect All {scan.findings.length} in Code
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                <div className="mt-3 space-y-2">
-                  {scan.findings.slice(0, 3).map((f) => (
-                    <div
-                      key={f.id}
-                      onClick={() => setViewTab("inspector")}
-                      className="flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs hover:bg-slate-100"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
-                            f.severity === "critical" ? "bg-rose-600" : "bg-amber-500"
-                          }`}
-                        />
-                        <span className="truncate font-semibold text-slate-800">
-                          {f.title}
-                        </span>
-                      </div>
-                      <span className="shrink-0 font-mono text-[11px] text-slate-500">
-                        {f.file}:{f.line}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {viewTab === "inspector" && (
+          {/* LEVEL 4: Compliance Intelligence */}
           <FindingsLedger
             findings={scan.findings}
             files={files}
+            selectedFile={selectedFile}
+            onSelectFile={setSelectedFile}
             onFilesChange={setFiles}
             onRescan={handleRescanFiles}
           />
-        )}
 
-        {viewTab === "adaption" && (
+          {/* LEVEL 5: AI Remediation */}
           <AdaptionPanel
             scan={scan}
             remediation={remediation}
             loading={remediationLoading}
             selectedModel={selectedModel}
-            onModelChange={setSelectedModel}
             onRunRemediation={(m) => void runAdaptionRemediation(scan, files, m)}
           />
-        )}
-      </main>
+        </main>
+      </div>
     </div>
   );
 }

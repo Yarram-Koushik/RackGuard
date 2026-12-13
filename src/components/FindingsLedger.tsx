@@ -1,57 +1,66 @@
 "use client";
 
 import { useState } from "react";
-import { FileInput, Finding, FindingCategory, Severity } from "@/lib/types";
-import { CheckCircle2, FileCode2, Play, Plus } from "lucide-react";
+import { FileInput, Finding, FindingCategory } from "@/lib/types";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  Code2,
+  Play,
+  Plus,
+} from "lucide-react";
+import {
+  SectionHeader,
+  SeverityDot,
+  SeverityIndicator,
+  StatusBadge,
+} from "./ui/Primitives";
 
 const CATEGORY_TABS: { id: "all" | FindingCategory; label: string }[] = [
-  { id: "all", label: "All" },
+  { id: "all", label: "All Findings" },
   { id: "dpdp-compliance", label: "DPDP Act 2023" },
   { id: "cost-egress", label: "INR Cost" },
   { id: "india-latency", label: "Latency" },
   { id: "security-reliability", label: "Security" },
 ];
 
-const SEVERITY_PILL: Record<Severity, string> = {
-  critical: "bg-rose-50 text-rose-700 border-rose-200",
-  high: "bg-amber-50 text-amber-700 border-amber-200",
-  medium: "bg-sky-50 text-sky-700 border-sky-200",
-  low: "bg-slate-100 text-slate-600 border-slate-200",
-};
-
 export function FindingsLedger({
   findings,
   files,
+  selectedFile,
+  onSelectFile,
   onFilesChange,
   onRescan,
 }: {
   findings: Finding[];
   files: FileInput[];
+  selectedFile: string;
+  onSelectFile: (path: string) => void;
   onFilesChange: (next: FileInput[]) => void;
   onRescan: () => void;
 }) {
   const [activeCategory, setActiveCategory] = useState<"all" | FindingCategory>("all");
-  const [selectedFile, setSelectedFile] = useState<string>(files[0]?.path || "");
-  const [highlightLine, setHighlightLine] = useState<number | null>(
-    findings[0]?.line ?? null
-  );
+  const [expandedId, setExpandedId] = useState<string | null>(findings[0]?.id ?? null);
+  const [showCodeInspector, setShowCodeInspector] = useState(false);
+  const [highlightLine, setHighlightLine] = useState<number | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [newFileName, setNewFileName] = useState("");
-
-  const activeFileObj =
-    files.find((f) => f.path === selectedFile) || files[0] || { path: "", content: "" };
 
   const filtered =
     activeCategory === "all"
       ? findings
       : findings.filter((f) => f.category === activeCategory);
 
-  const fileLineFindings = new Map<number, Finding[]>();
+  const activeFileObj =
+    files.find((f) => f.path === selectedFile) || files[0] || { path: "", content: "" };
+
+  const lineFindingsMap = new Map<number, Finding[]>();
   for (const f of findings) {
     if (f.file === activeFileObj.path) {
-      const list = fileLineFindings.get(f.line) || [];
+      const list = lineFindingsMap.get(f.line) || [];
       list.push(f);
-      fileLineFindings.set(f.line, list);
+      lineFindingsMap.set(f.line, list);
     }
   }
 
@@ -59,237 +68,280 @@ export function FindingsLedger({
     const trimmed = newFileName.trim();
     if (!trimmed) return;
     onFilesChange([...files, { path: trimmed, content: "# Paste config or code here\n" }]);
-    setSelectedFile(trimmed);
+    onSelectFile(trimmed);
+    setShowCodeInspector(true);
     setIsEditing(true);
     setNewFileName("");
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-      {/* Left 6 cols: Line-Annotated Code Inspector & Live Editor */}
-      <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs lg:col-span-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
-          <div className="flex items-center gap-2">
-            <FileCode2 className="h-4 w-4 text-slate-600" />
-            <h2 className="text-sm font-bold text-slate-900">
-              Line-Annotated Code Inspector
-            </h2>
-          </div>
+    <section
+      id="findings"
+      className="space-y-4 rounded-lg border border-[#262932] bg-[#16181d] p-5"
+    >
+      <SectionHeader
+        level="04"
+        title="Compliance & Security Findings Ledger"
+        description="Deterministic line-level violations across DPDP Act 2023, cloud egress, regional latency, and infrastructure hardening."
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => setShowCodeInspector((v) => !v)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#262932] bg-[#1c1f26] px-3 text-xs font-medium text-[#f3f4f6] transition-colors hover:border-[#353945]"
+          >
+            <Code2 className="h-3.5 w-3.5 text-[#9ca3af]" />
+            {showCodeInspector ? "Hide Code Inspector" : "Open Code & Config Inspector"}
+          </button>
+        }
+      />
 
-          <div className="flex items-center gap-2">
+      {/* Filter Bar */}
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-[#262932] pb-3">
+        {CATEGORY_TABS.map((tab) => {
+          const count =
+            tab.id === "all"
+              ? findings.length
+              : findings.filter((f) => f.category === tab.id).length;
+          const active = activeCategory === tab.id;
+          return (
             <button
+              key={tab.id}
               type="button"
-              onClick={() => setIsEditing((v) => !v)}
-              className={`rounded-md border px-2.5 py-1 text-xs font-semibold transition ${
-                isEditing
-                  ? "border-slate-900 bg-slate-900 text-white"
-                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+              onClick={() => setActiveCategory(tab.id)}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-xs font-medium transition-colors ${
+                active
+                  ? "bg-[#262932] text-[#f3f4f6]"
+                  : "text-[#9ca3af] hover:bg-[#1c1f26] hover:text-[#f3f4f6]"
               }`}
             >
-              {isEditing ? "Inspect Annotated" : "Edit & Re-Scan"}
+              <span>{tab.label}</span>
+              <span className="font-mono text-[11px] text-[#6b7280] tabular-nums">
+                {count}
+              </span>
             </button>
-            {isEditing && (
+          );
+        })}
+      </div>
+
+      {/* Expandable Ledger List */}
+      {filtered.length === 0 ? (
+        <div className="flex items-center justify-center gap-2 rounded-md border border-[#262932] bg-[#111215] py-10 text-sm text-emerald-400">
+          <CheckCircle2 className="h-4 w-4" />
+          No violations detected in this category.
+        </div>
+      ) : (
+        <div className="divide-y divide-[#262932] overflow-hidden rounded-md border border-[#262932] bg-[#111215]">
+          {filtered.map((f) => {
+            const isOpen = expandedId === f.id;
+            return (
+              <div key={f.id}>
+                <button
+                  type="button"
+                  onClick={() => setExpandedId(isOpen ? null : f.id)}
+                  className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-[#1c1f26] sm:flex-nowrap"
+                >
+                  <SeverityDot severity={f.severity} />
+                  <span className="w-24 shrink-0 font-mono text-xs text-[#9ca3af]">
+                    {f.ruleId}
+                  </span>
+                  <span className="min-w-0 flex-1 text-[13px] font-medium text-[#f3f4f6]">
+                    {f.title}
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {f.monthlyInrImpact > 0 && (
+                      <StatusBadge tone="emerald" className="font-mono tabular-nums">
+                        +₹{f.monthlyInrImpact.toLocaleString("en-IN")}/mo
+                      </StatusBadge>
+                    )}
+                    <SeverityIndicator severity={f.severity} />
+                    <span className="rounded border border-[#262932] bg-[#0b0c0e] px-2 py-0.5 font-mono text-xs text-[#9ca3af]">
+                      {f.file}:{f.line}
+                    </span>
+                    {isOpen ? (
+                      <ChevronDown className="h-4 w-4 text-[#6b7280]" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-[#6b7280]" />
+                    )}
+                  </div>
+                </button>
+
+                {isOpen && (
+                  <div className="space-y-3 border-t border-[#262932] bg-[#0b0c0e] px-4 py-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      {f.dpdpClause ? (
+                        <StatusBadge tone="critical">{f.dpdpClause}</StatusBadge>
+                      ) : (
+                        <span className="text-xs text-[#6b7280]">
+                          Source: <span className="font-mono text-[#9ca3af]">{f.file}:{f.line}</span>
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectFile(f.file);
+                          setHighlightLine(f.line);
+                          setShowCodeInspector(true);
+                          setIsEditing(false);
+                        }}
+                        className="text-xs font-medium text-emerald-400 hover:text-emerald-300"
+                      >
+                        Inspect line {f.line} in {f.file} →
+                      </button>
+                    </div>
+
+                    <pre className="overflow-x-auto rounded-md border border-[#262932] bg-[#111215] px-3.5 py-2.5 font-mono text-xs text-[#e5e7eb]">
+                      {f.snippet}
+                    </pre>
+
+                    <div className="grid gap-3 text-[13px] md:grid-cols-2">
+                      <div className="rounded-md border border-[#262932] bg-[#16181d] p-3">
+                        <div className="text-xs font-medium text-[#9ca3af]">
+                          Operational &amp; Compliance Impact
+                        </div>
+                        <p className="mt-1 leading-relaxed text-[#d1d5db]">{f.impact}</p>
+                      </div>
+                      <div className="rounded-md border border-[#262932] bg-[#16181d] p-3">
+                        <div className="text-xs font-medium text-emerald-400">
+                          Recommended Remediation
+                        </div>
+                        <p className="mt-1 leading-relaxed text-[#d1d5db]">
+                          {f.fixSummary}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Optional Expandable Line-Annotated Code Inspector & Live Editor */}
+      {showCodeInspector && (
+        <div
+          id="code-inspector"
+          className="overflow-hidden rounded-md border border-[#262932] bg-[#0b0c0e]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262932] bg-[#111215] px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {files.map((f) => {
+                const active = f.path === activeFileObj.path;
+                const count = findings.filter((item) => item.file === f.path).length;
+                return (
+                  <button
+                    key={f.path}
+                    type="button"
+                    onClick={() => {
+                      onSelectFile(f.path);
+                      setHighlightLine(null);
+                    }}
+                    className={`inline-flex h-7 items-center gap-1.5 rounded px-2.5 font-mono text-xs transition-colors ${
+                      active
+                        ? "bg-[#262932] text-[#f3f4f6]"
+                        : "text-[#9ca3af] hover:bg-[#1c1f26] hover:text-[#f3f4f6]"
+                    }`}
+                  >
+                    <span>{f.path}</span>
+                    {count > 0 && (
+                      <span className="font-mono text-[10px] text-amber-400">
+                        ({count})
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+
+              <div className="ml-2 flex items-center gap-1">
+                <input
+                  type="text"
+                  value={newFileName}
+                  onChange={(e) => setNewFileName(e.target.value)}
+                  placeholder="infra/new.tf"
+                  className="h-7 w-28 rounded border border-[#262932] bg-[#0b0c0e] px-2 font-mono text-xs text-[#f3f4f6] placeholder:text-[#6b7280] focus:border-[#f3f4f6] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddFile}
+                  className="inline-flex h-7 items-center gap-1 rounded border border-[#262932] bg-[#1c1f26] px-2 text-xs text-[#f3f4f6] hover:border-[#353945]"
+                >
+                  <Plus className="h-3 w-3" />
+                  Add
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsEditing((v) => !v)}
+                className="inline-flex h-7 items-center rounded border border-[#262932] bg-[#1c1f26] px-2.5 text-xs font-medium text-[#f3f4f6] hover:border-[#353945]"
+              >
+                {isEditing ? "Inspect Annotated" : "Edit File"}
+              </button>
               <button
                 type="button"
                 onClick={onRescan}
-                className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                className="inline-flex h-7 items-center gap-1 rounded bg-emerald-600 px-3 text-xs font-medium text-white hover:bg-emerald-500"
               >
                 <Play className="h-3 w-3" />
-                Re-Scan
+                Re-Scan Stack
               </button>
-            )}
+            </div>
           </div>
-        </div>
 
-        {/* File Tabs */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 bg-slate-50 px-4 py-2">
-          {files.map((f) => {
-            const active = f.path === activeFileObj.path;
-            const count = findings.filter((item) => item.file === f.path).length;
-            return (
-              <button
-                key={f.path}
-                type="button"
-                onClick={() => {
-                  setSelectedFile(f.path);
-                  setHighlightLine(null);
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs transition ${
-                  active
-                    ? "border-slate-300 bg-white font-semibold text-slate-900 shadow-2xs"
-                    : "border-transparent text-slate-600 hover:bg-slate-100"
-                }`}
-              >
-                <span>{f.path}</span>
-                {count > 0 && (
-                  <span className="rounded-full bg-rose-100 px-1.5 text-[10px] font-bold text-rose-700">
-                    {count}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-
-          {isEditing && (
-            <div className="ml-auto flex items-center gap-1">
-              <input
-                type="text"
-                value={newFileName}
-                onChange={(e) => setNewFileName(e.target.value)}
-                placeholder="infra/new.tf"
-                className="w-28 rounded border border-slate-300 bg-white px-2 py-0.5 font-mono text-[11px] text-slate-800 focus:border-slate-900 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleAddFile}
-                className="inline-flex items-center gap-0.5 rounded border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100"
-              >
-                <Plus className="h-3 w-3" />
-                Add
-              </button>
+          {isEditing ? (
+            <textarea
+              rows={15}
+              value={activeFileObj.content}
+              onChange={(e) => {
+                const val = e.target.value;
+                onFilesChange(
+                  files.map((item) =>
+                    item.path === activeFileObj.path ? { ...item, content: val } : item
+                  )
+                );
+              }}
+              spellCheck={false}
+              className="w-full bg-[#0b0c0e] p-4 font-mono text-xs leading-6 text-[#f3f4f6] focus:outline-none"
+            />
+          ) : (
+            <div className="max-h-[420px] overflow-auto py-3 font-mono text-xs leading-6 text-[#d1d5db]">
+              {activeFileObj.content.split(/\r?\n/).map((line, i) => {
+                const lineNo = i + 1;
+                const hits = lineFindingsMap.get(lineNo);
+                const isSelected = highlightLine === lineNo;
+                const rowCls = isSelected
+                  ? "bg-amber-500/15 border-l-2 border-amber-400"
+                  : hits
+                    ? "bg-red-500/10 border-l-2 border-red-500"
+                    : "border-l-2 border-transparent";
+                return (
+                  <div key={lineNo}>
+                    <div className={`flex px-4 ${rowCls}`}>
+                      <span className="mr-4 w-7 shrink-0 select-none text-right text-[#6b7280] tabular-nums">
+                        {lineNo}
+                      </span>
+                      <span className="whitespace-pre">{line || " "}</span>
+                    </div>
+                    {hits?.map((h) => (
+                      <div
+                        key={h.id}
+                        className="border-l-2 border-red-500 bg-red-500/5 px-4 py-1 text-[11px] text-red-300"
+                      >
+                        <span className="mr-2 font-semibold text-red-400">
+                          {h.ruleId}
+                        </span>
+                        {h.title}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>
-
-        {/* Code Body */}
-        {isEditing ? (
-          <textarea
-            rows={18}
-            value={activeFileObj.content}
-            onChange={(e) => {
-              const val = e.target.value;
-              onFilesChange(
-                files.map((item) =>
-                  item.path === activeFileObj.path ? { ...item, content: val } : item
-                )
-              );
-            }}
-            spellCheck={false}
-            className="w-full flex-1 bg-[#0f172a] p-4 font-mono text-xs leading-6 text-slate-100 focus:outline-none"
-          />
-        ) : (
-          <div className="max-h-[540px] flex-1 overflow-auto bg-[#0f172a] py-3 font-mono text-xs leading-6 text-slate-200">
-            {activeFileObj.content.split(/\r?\n/).map((line, i) => {
-              const lineNo = i + 1;
-              const hits = fileLineFindings.get(lineNo);
-              const isSelected = highlightLine === lineNo;
-              const rowBg = isSelected
-                ? "bg-amber-500/20 border-l-2 border-amber-400"
-                : hits
-                  ? "bg-rose-500/15 border-l-2 border-rose-500"
-                  : "border-l-2 border-transparent";
-              return (
-                <div key={lineNo}>
-                  <div className={`flex px-4 ${rowBg}`}>
-                    <span className="mr-4 w-7 shrink-0 select-none text-right text-slate-500 tabular-nums">
-                      {lineNo}
-                    </span>
-                    <span className="whitespace-pre">{line || " "}</span>
-                  </div>
-                  {hits?.map((h) => (
-                    <div
-                      key={h.id}
-                      className="border-l-2 border-rose-500 bg-rose-950/60 px-4 py-1 text-[11px] text-rose-200"
-                    >
-                      <span className="mr-2 font-bold text-rose-400">{h.ruleId}</span>
-                      {h.title}
-                    </div>
-                  ))}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Right 6 cols: Filterable Findings Ledger */}
-      <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs lg:col-span-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
-          <h2 className="text-sm font-bold text-slate-900">
-            Findings Ledger ({filtered.length})
-          </h2>
-
-          <div className="flex flex-wrap gap-1">
-            {CATEGORY_TABS.map((tab) => {
-              const count =
-                tab.id === "all"
-                  ? findings.length
-                  : findings.filter((f) => f.category === tab.id).length;
-              const active = activeCategory === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveCategory(tab.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
-                    active
-                      ? "bg-slate-900 text-white"
-                      : "text-slate-600 hover:bg-slate-100"
-                  }`}
-                >
-                  {tab.label} ({count})
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {filtered.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center gap-2 py-16 text-sm text-emerald-700">
-            <CheckCircle2 className="h-4 w-4" />
-            No violations detected in this category.
-          </div>
-        ) : (
-          <div className="max-h-[580px] divide-y divide-slate-200 overflow-y-auto">
-            {filtered.map((f) => (
-              <div
-                key={f.id}
-                onClick={() => {
-                  setSelectedFile(f.file);
-                  setHighlightLine(f.line);
-                  setIsEditing(false);
-                }}
-                className="cursor-pointer p-4 transition-colors hover:bg-slate-50"
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${
-                      SEVERITY_PILL[f.severity]
-                    }`}
-                  >
-                    {f.severity}
-                  </span>
-                  <span className="font-mono text-xs font-semibold text-slate-500">
-                    {f.ruleId}
-                  </span>
-                  <span className="font-mono text-xs font-medium text-sky-700">
-                    {f.file}:{f.line}
-                  </span>
-                  {f.monthlyInrImpact > 0 && (
-                    <span className="ml-auto rounded-md bg-emerald-50 px-2 py-0.5 font-mono text-xs font-bold text-emerald-700 tabular-nums">
-                      +₹{f.monthlyInrImpact.toLocaleString("en-IN")}/mo
-                    </span>
-                  )}
-                </div>
-
-                <h3 className="mt-1.5 text-sm font-bold text-slate-900">{f.title}</h3>
-                {f.dpdpClause && (
-                  <div className="mt-1 inline-block rounded bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
-                    {f.dpdpClause}
-                  </div>
-                )}
-
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                  {f.impact}
-                </p>
-                <p className="mt-1 text-xs font-medium text-emerald-700">
-                  Fix: {f.fixSummary}
-                </p>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
+      )}
+    </section>
   );
 }

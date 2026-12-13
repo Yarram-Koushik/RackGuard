@@ -2,13 +2,14 @@
 
 import { ScanResult } from "@/lib/types";
 import {
+  ArrowDown,
   ArrowRight,
-  CheckCircle2,
   Database,
   Globe,
   Server,
   Users,
 } from "lucide-react";
+import { SectionHeader, StatusBadge } from "./ui/Primitives";
 
 export function TopologyMap({
   scan,
@@ -47,193 +48,208 @@ export function TopologyMap({
     return n;
   });
 
-  const maxCost = Math.max(
-    1,
-    ...scan.costBreakdown.map((c) => Math.max(c.currentMonthlyInr, c.optimizedMonthlyInr))
-  );
-
   const iconFor = (kind: string) => {
-    if (kind === "users") return <Users className="h-4 w-4 text-slate-700" />;
-    if (kind === "compute") return <Server className="h-4 w-4 text-slate-700" />;
-    if (kind === "database") return <Database className="h-4 w-4 text-slate-700" />;
-    return <Globe className="h-4 w-4 text-slate-700" />;
+    if (kind === "users") return <Users className="h-4 w-4 text-[#9ca3af]" />;
+    if (kind === "compute") return <Server className="h-4 w-4 text-[#9ca3af]" />;
+    if (kind === "database") return <Database className="h-4 w-4 text-[#9ca3af]" />;
+    return <Globe className="h-4 w-4 text-[#9ca3af]" />;
   };
 
-  const cardAccent = (status: "healthy" | "warning" | "critical") => {
-    if (status === "healthy") return "border-emerald-200 bg-emerald-50/40";
-    if (status === "warning") return "border-amber-200 bg-amber-50/50";
-    return "border-rose-200 bg-rose-50/50";
+  const statusTone = (status: "healthy" | "warning" | "critical") => {
+    if (status === "healthy") return "emerald" as const;
+    if (status === "warning") return "warning" as const;
+    return "critical" as const;
   };
 
-  const dotAccent = (status: "healthy" | "warning" | "critical") => {
-    if (status === "healthy") return "bg-emerald-600";
-    if (status === "warning") return "bg-amber-500";
-    return "bg-rose-600";
+  const statusText = (status: "healthy" | "warning" | "critical") => {
+    if (status === "healthy") return "Compliant";
+    if (status === "warning") return "Suboptimal";
+    return "Violation";
   };
 
   return (
-    <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
-      {/* Left: Architecture & Data-Residency Canvas */}
-      <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs xl:col-span-7">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900">
-              Data-Residency &amp; Latency Topology
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              {simulateOptimized
-                ? `Simulated India-first topology: ~${scan.optimizedIndiaRttMs}ms RTT · ₹${scan.totalOptimizedMonthlyInr.toLocaleString("en-IN")}/mo`
-                : `Current topology: ~${scan.estimatedIndiaRttMs}ms cross-border RTT · ₹${scan.totalCurrentMonthlyInr.toLocaleString("en-IN")}/mo`}
-            </p>
-          </div>
+    <div className="space-y-6">
+      {/* LEVEL 2: Infrastructure Intelligence — Architecture & Data Residency Flow */}
+      <section
+        id="architecture"
+        className="rounded-lg border border-[#262932] bg-[#16181d] p-5"
+      >
+        <SectionHeader
+          level="02"
+          title="Architecture & Data Residency Flow"
+          description={
+            simulateOptimized
+              ? `Target India-first state: ~${scan.optimizedIndiaRttMs}ms user RTT and DPDP-compliant local residency.`
+              : `Current production path: ~${scan.estimatedIndiaRttMs}ms RTT via ${scan.detectedRegion}.`
+          }
+          rightSlot={
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge tone={simulateOptimized ? "emerald" : "warning"}>
+                {simulateOptimized
+                  ? `Target · ${scan.optimizedIndiaRttMs}ms RTT`
+                  : `Current · ${scan.estimatedIndiaRttMs}ms RTT`}
+              </StatusBadge>
+              <button
+                type="button"
+                onClick={onToggleSimulate}
+                className={`inline-flex h-8 items-center gap-2 rounded-md border px-3 text-xs font-medium transition-colors ${
+                  simulateOptimized
+                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15"
+                    : "border-[#262932] bg-[#1c1f26] text-[#f3f4f6] hover:border-[#353945]"
+                }`}
+              >
+                {simulateOptimized ? "View Current State" : "Simulate Target State"}
+              </button>
+            </div>
+          }
+        />
 
-          <button
-            type="button"
-            onClick={onToggleSimulate}
-            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-              simulateOptimized
-                ? "border-emerald-300 bg-emerald-50 text-emerald-700"
-                : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-            }`}
-          >
-            {simulateOptimized ? (
-              <>
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                India-First Simulation ON
-              </>
-            ) : (
-              "Simulate India-First Fixes"
-            )}
-          </button>
-        </div>
-
-        {/* Clean Spacious Node Chain (zero truncation) */}
-        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {/* Responsive Sequence: Horizontal pipeline on xl, clean stacked/2-col on smaller screens, zero text clipping */}
+        <div className="mt-5 flex flex-col gap-3 xl:flex-row xl:items-stretch xl:gap-2">
           {nodes.map((node, idx) => {
             const edge = scan.topology.edges[idx];
-            const linkText = simulateOptimized
+            const edgeTone = simulateOptimized
+              ? "healthy"
+              : edge?.status || "healthy";
+            const edgeLabel = simulateOptimized
               ? idx === 0
-                ? `${scan.optimizedIndiaRttMs}ms Mumbai/BLR`
+                ? `${scan.optimizedIndiaRttMs}ms India RTT`
                 : idx === 1
-                  ? "Private VPC · Zero NAT Tax"
+                  ? "Private VPC · Zero NAT"
                   : "PII Redacted"
-              : edge?.label;
+              : edge?.label || "";
+
+            const lineColor =
+              edgeTone === "critical"
+                ? "text-red-400 border-red-500/30 bg-red-500/5"
+                : edgeTone === "warning"
+                  ? "text-amber-400 border-amber-500/30 bg-amber-500/5"
+                  : "text-emerald-400 border-emerald-500/30 bg-emerald-500/5";
 
             return (
               <div
                 key={node.id}
-                className={`flex flex-col justify-between rounded-xl border p-4 transition-colors ${cardAccent(
-                  node.status
-                )}`}
+                className="flex flex-1 flex-col gap-2 xl:flex-row xl:items-center"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white">
-                      {iconFor(node.kind)}
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-900">{node.label}</div>
-                      <div className="mt-0.5 font-mono text-[11px] text-slate-500">
-                        {node.region}
+                <div className="flex h-full min-w-[200px] flex-1 flex-col justify-between rounded-md border border-[#262932] bg-[#111215] p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#262932] bg-[#1c1f26]">
+                        {iconFor(node.kind)}
                       </div>
+                      <span className="text-[13px] font-semibold leading-snug text-[#f3f4f6]">
+                        {node.label}
+                      </span>
                     </div>
+                    <StatusBadge tone={statusTone(node.status)}>
+                      {statusText(node.status)}
+                    </StatusBadge>
                   </div>
-                  <span
-                    className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${dotAccent(
-                      node.status
-                    )}`}
-                  />
+
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#262932] pt-2.5 text-xs">
+                    <span className="font-mono text-[#9ca3af]">{node.region}</span>
+                    {typeof node.latencyMs === "number" && (
+                      <span className="font-mono font-medium text-[#f3f4f6] tabular-nums">
+                        ~{node.latencyMs}ms
+                      </span>
+                    )}
+                  </div>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between border-t border-slate-200/70 pt-2.5 text-[11px]">
-                  <span className="font-mono font-medium text-slate-600">
-                    Step 0{idx + 1}
-                    {typeof node.latencyMs === "number" ? ` · ~${node.latencyMs}ms` : ""}
-                  </span>
-                  {linkText && idx < nodes.length - 1 ? (
-                    <span className="inline-flex items-center gap-1 font-medium text-slate-700">
-                      <ArrowRight className="h-3 w-3 text-slate-400" />
-                      {linkText}
-                    </span>
-                  ) : (
-                    <span className="font-medium text-slate-500">
-                      {node.status === "healthy" ? "Compliant" : "Needs Fix"}
-                    </span>
-                  )}
-                </div>
+                {idx < nodes.length - 1 && edge && (
+                  <div className="flex shrink-0 items-center justify-center xl:flex-col xl:px-1">
+                    <div
+                      className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-medium xl:flex-col xl:gap-1 xl:border-0 xl:bg-transparent xl:px-0 ${lineColor}`}
+                    >
+                      <ArrowDown className="h-3.5 w-3.5 xl:hidden" />
+                      <ArrowRight className="hidden h-3.5 w-3.5 xl:block" />
+                      <span className="text-center leading-tight xl:max-w-[96px]">
+                        {edgeLabel}
+                      </span>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
-      </div>
+      </section>
 
-      {/* Right: Visual INR Cost Breakdown Chart */}
-      <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-xs xl:col-span-5">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900">
-              USD-to-INR Cloud Spend Breakdown
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
-              FX reference ₹86.50/USD · Current vs India-optimized monthly cost
-            </p>
-          </div>
-          <span className="rounded-md bg-emerald-50 px-2 py-1 font-mono text-xs font-bold text-emerald-700 tabular-nums">
-            +₹{scan.monthlySavingsInr.toLocaleString("en-IN")}/mo
-          </span>
+      {/* LEVEL 3: Financial Intelligence — USD-to-INR Cost Comparison */}
+      <section
+        id="finops"
+        className="overflow-hidden rounded-lg border border-[#262932] bg-[#16181d]"
+      >
+        <div className="border-b border-[#262932] p-5">
+          <SectionHeader
+            level="03"
+            title="USD-to-INR Cost Comparison"
+            description="Monthly infrastructure cost modeled at ₹86.50/USD comparing current cloud setup vs India-optimized deployment."
+            rightSlot={
+              <StatusBadge tone="emerald" className="font-mono tabular-nums">
+                Annual Savings: ₹{scan.annualSavingsInr.toLocaleString("en-IN")}/yr
+              </StatusBadge>
+            }
+          />
         </div>
 
-        <div className="mt-5 space-y-4">
-          {scan.costBreakdown.map((row) => {
-            const curPct = Math.max(4, Math.round((row.currentMonthlyInr / maxCost) * 100));
-            const optPct = Math.max(
-              row.optimizedMonthlyInr > 0 ? 4 : 0,
-              Math.round((row.optimizedMonthlyInr / maxCost) * 100)
-            );
-            return (
-              <div key={row.resource} className="space-y-1.5">
-                <div className="flex items-baseline justify-between gap-2 text-xs">
-                  <span className="font-semibold text-slate-800">{row.resource}</span>
-                  <span className="shrink-0 font-mono font-bold text-emerald-600 tabular-nums">
-                    Save ₹{row.monthlySavingsInr.toLocaleString("en-IN")}/mo
-                  </span>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 text-[11px]">
-                    <span className="w-16 shrink-0 text-slate-500">Current</span>
-                    <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className="h-full rounded-full bg-slate-800"
-                        style={{ width: `${curPct}%` }}
-                      />
-                    </div>
-                    <span className="w-20 shrink-0 text-right font-mono font-medium text-slate-700 tabular-nums">
-                      ₹{row.currentMonthlyInr.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2 text-[11px]">
-                    <span className="w-16 shrink-0 text-emerald-700">India Opt</span>
-                    <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className="h-full rounded-full bg-emerald-500"
-                        style={{ width: `${optPct}%` }}
-                      />
-                    </div>
-                    <span className="w-20 shrink-0 text-right font-mono font-semibold text-emerald-700 tabular-nums">
-                      ₹{row.optimizedMonthlyInr.toLocaleString("en-IN")}
-                    </span>
-                  </div>
-                </div>
-                <div className="text-[11px] text-slate-500">
-                  Target: <span className="text-slate-700">{row.optimizedSetup}</span>
-                </div>
-              </div>
-            );
-          })}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[780px] text-left text-[13px]">
+            <thead className="border-b border-[#262932] bg-[#111215] text-xs font-medium text-[#9ca3af]">
+              <tr>
+                <th className="px-5 py-3">Resource</th>
+                <th className="px-5 py-3">Current Setup</th>
+                <th className="px-5 py-3 text-right whitespace-nowrap">Current INR</th>
+                <th className="px-5 py-3">India Target</th>
+                <th className="px-5 py-3 text-right whitespace-nowrap">Optimized INR</th>
+                <th className="px-5 py-3 text-right whitespace-nowrap">Saved/month</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#262932]">
+              {scan.costBreakdown.map((row) => (
+                <tr
+                  key={row.resource}
+                  className="transition-colors hover:bg-[#1c1f26]"
+                >
+                  <td className="px-5 py-3.5 font-medium text-[#f3f4f6]">
+                    {row.resource}
+                  </td>
+                  <td className="px-5 py-3.5 text-[#9ca3af]">{row.currentSetup}</td>
+                  <td className="px-5 py-3.5 text-right font-mono tabular-nums text-[#f3f4f6] whitespace-nowrap">
+                    ₹{row.currentMonthlyInr.toLocaleString("en-IN")}
+                  </td>
+                  <td className="px-5 py-3.5 text-[#d1d5db]">{row.optimizedSetup}</td>
+                  <td className="px-5 py-3.5 text-right font-mono tabular-nums text-[#f3f4f6] whitespace-nowrap">
+                    ₹{row.optimizedMonthlyInr.toLocaleString("en-IN")}
+                  </td>
+                  <td className="px-5 py-3.5 text-right font-mono font-semibold tabular-nums text-emerald-400 whitespace-nowrap">
+                    +₹{row.monthlySavingsInr.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="border-t border-[#262932] bg-[#111215] text-[13px] font-semibold">
+              <tr>
+                <td className="px-5 py-3.5 text-[#f3f4f6]" colSpan={2}>
+                  Total Estimated Monthly Infrastructure Spend
+                </td>
+                <td className="px-5 py-3.5 text-right font-mono tabular-nums text-[#f3f4f6] whitespace-nowrap">
+                  ₹{scan.totalCurrentMonthlyInr.toLocaleString("en-IN")}
+                </td>
+                <td className="px-5 py-3.5 text-xs font-normal text-[#9ca3af]">
+                  Mumbai / Bengaluru NVMe + Gateway Endpoints
+                </td>
+                <td className="px-5 py-3.5 text-right font-mono tabular-nums text-emerald-400 whitespace-nowrap">
+                  ₹{scan.totalOptimizedMonthlyInr.toLocaleString("en-IN")}
+                </td>
+                <td className="px-5 py-3.5 text-right font-mono tabular-nums text-emerald-400 whitespace-nowrap">
+                  +₹{scan.monthlySavingsInr.toLocaleString("en-IN")}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
         </div>
-      </div>
+      </section>
     </div>
   );
 }
