@@ -1,21 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import { ScanResult } from "@/lib/types";
-import {
-  ArrowRight,
-  CheckCircle2,
-  Database,
-  Globe,
-  Server,
-  ShieldAlert,
-  Sparkles,
-  Users,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
-export function TopologyMap({ scan }: { scan: ScanResult }) {
-  const [simulateOptimized, setSimulateOptimized] = useState(false);
-
+export function TopologyMap({
+  scan,
+  simulateOptimized,
+}: {
+  scan: ScanResult;
+  simulateOptimized: boolean;
+}) {
   const nodes = scan.topology.nodes.map((n) => {
     if (!simulateOptimized) return n;
     if (n.kind === "compute") {
@@ -44,154 +38,134 @@ export function TopologyMap({ scan }: { scan: ScanResult }) {
     return n;
   });
 
-  const statusStyles = (status: "healthy" | "warning" | "critical") => {
-    if (status === "healthy") {
-      return "border-emerald-500/40 bg-emerald-500/10 text-emerald-200";
-    }
-    if (status === "warning") {
-      return "border-amber-500/40 bg-amber-500/10 text-amber-200";
-    }
-    return "border-rose-500/50 bg-rose-500/10 text-rose-200";
-  };
-
-  const iconFor = (kind: string) => {
-    if (kind === "users") return <Users className="h-4 w-4 text-cyan-300" />;
-    if (kind === "compute") return <Server className="h-4 w-4 text-slate-200" />;
-    if (kind === "database") return <Database className="h-4 w-4 text-amber-300" />;
-    return <Globe className="h-4 w-4 text-rose-300" />;
+  const dotClass = (status: "healthy" | "warning" | "critical") => {
+    if (status === "healthy") return "bg-[#10b981]";
+    if (status === "warning") return "bg-[#f59e0b]";
+    return "bg-[#ef4444]";
   };
 
   return (
-    <div className="rounded-xl border border-slate-800/90 bg-[#0d1424]/90 p-5 shadow-lg shadow-black/20">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold text-white">
-            Live Architecture & Data-Residency Topology
+    <div className="space-y-4">
+      {/* Architecture & Data-Residency Flow */}
+      <div className="rounded-lg border border-[#27272a] bg-[#111113] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-[13px] font-semibold text-[#fafafa]">
+            Architecture &amp; Data-Residency Flow
           </h2>
-          <p className="text-xs text-slate-400">
-            {simulateOptimized
-              ? `Simulated India-first state: ~${scan.optimizedIndiaRttMs}ms RTT · ₹${scan.totalOptimizedMonthlyInr.toLocaleString("en-IN")}/mo`
-              : `Current scanned state: ~${scan.estimatedIndiaRttMs}ms RTT · ₹${scan.totalCurrentMonthlyInr.toLocaleString("en-IN")}/mo`}
-          </p>
+          <div className="flex items-center gap-2 text-[11px]">
+            {simulateOptimized ? (
+              <span className="rounded border border-[#10b981]/30 bg-[#10b981]/10 px-2 py-0.5 font-mono text-[#10b981]">
+                India-First Active · ~{scan.optimizedIndiaRttMs}ms
+              </span>
+            ) : (
+              <>
+                <span className="rounded border border-[#ef4444]/30 bg-[#ef4444]/10 px-2 py-0.5 font-mono text-[#fca5a5]">
+                  Current · ~{scan.estimatedIndiaRttMs}ms RTT
+                </span>
+                <span className="rounded border border-[#27272a] bg-[#18181b] px-2 py-0.5 font-mono text-[#10b981]">
+                  ap-south-1 target ready
+                </span>
+              </>
+            )}
+          </div>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setSimulateOptimized((v) => !v)}
-          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-            simulateOptimized
-              ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-              : "border-cyan-500/40 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20"
-          }`}
-        >
-          {simulateOptimized ? (
-            <>
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              Viewing Optimized India State
-            </>
-          ) : (
-            <>
-              <Sparkles className="h-3.5 w-3.5" />
-              Simulate RackGuard Fixes
-            </>
-          )}
-        </button>
-      </div>
+        <div className="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:items-center lg:gap-1.5">
+          {nodes.map((node, idx) => {
+            const edge = scan.topology.edges[idx];
+            const edgeLabel = simulateOptimized
+              ? idx === 0
+                ? `${scan.optimizedIndiaRttMs}ms`
+                : idx === 1
+                  ? "Private VPC"
+                  : "Redacted"
+              : idx === 0
+                ? `${scan.estimatedIndiaRttMs}ms`
+                : edge?.label || "";
 
-      {/* Flow diagram */}
-      <div className="mt-5 flex flex-col items-stretch gap-3 lg:flex-row lg:items-center lg:justify-between">
-        {nodes.map((node, idx) => {
-          const edge = scan.topology.edges[idx];
-          const edgeStatus = simulateOptimized ? "healthy" : edge?.status || "healthy";
-          const edgeLabel = simulateOptimized
-            ? idx === 0
-              ? `~${scan.optimizedIndiaRttMs}ms BLR/MUM`
-              : idx === 1
-                ? "Private VPC · Zero NAT Tax"
-                : "PII Redacted"
-            : edge?.label;
-
-          return (
-            <div key={node.id} className="flex flex-1 flex-col items-center gap-2 lg:flex-row">
-              <div
-                className={`w-full rounded-xl border p-3.5 transition-all ${statusStyles(
-                  node.status
-                )}`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {iconFor(node.kind)}
-                    <span className="text-xs font-semibold">{node.label}</span>
+            return (
+              <div key={node.id} className="flex flex-1 items-center gap-1.5 min-w-0">
+                <div className="w-full min-w-0 rounded-md border border-[#27272a] bg-[#18181b] px-3 py-2.5">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="truncate text-xs font-medium text-[#fafafa]">
+                      {node.label}
+                    </span>
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotClass(node.status)}`}
+                    />
                   </div>
-                  {node.status === "critical" && !simulateOptimized && (
-                    <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-rose-400" />
-                  )}
+                  <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[11px] text-[#a1a1aa]">
+                    <span className="truncate">{node.region}</span>
+                    {typeof node.latencyMs === "number" && (
+                      <span className="shrink-0 tabular-nums text-[#d4d4d8]">
+                        {node.latencyMs}ms
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-2 flex items-center justify-between text-[11px] opacity-85">
-                  <span className="font-mono">{node.region}</span>
-                  {typeof node.latencyMs === "number" && (
-                    <span className="font-mono font-semibold">~{node.latencyMs}ms</span>
-                  )}
-                </div>
-              </div>
 
-              {idx < nodes.length - 1 && edge && (
-                <div className="flex shrink-0 flex-col items-center px-1 py-1 text-center">
-                  <ArrowRight
-                    className={`h-4 w-4 rotate-90 lg:rotate-0 ${
-                      edgeStatus === "critical"
-                        ? "text-rose-400"
-                        : edgeStatus === "warning"
-                          ? "text-amber-400"
-                          : "text-emerald-400"
-                    }`}
-                  />
-                  <span className="mt-0.5 max-w-[115px] text-[10px] leading-tight text-slate-400">
-                    {edgeLabel}
-                  </span>
-                </div>
-              )}
-            </div>
-          );
-        })}
+                {idx < nodes.length - 1 && (
+                  <div className="hidden shrink-0 flex-col items-center px-0.5 lg:flex">
+                    <span className="max-w-[74px] truncate font-mono text-[10px] text-[#71717a]">
+                      {edgeLabel}
+                    </span>
+                    <ArrowRight className="h-3 w-3 text-[#52525b]" />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Cost Comparison Table */}
-      <div className="mt-6 overflow-x-auto rounded-lg border border-slate-800/80 bg-slate-950/60">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-800 bg-slate-900/70 text-[11px] uppercase tracking-wider text-slate-400">
-            <tr>
-              <th className="px-3.5 py-2.5">Resource</th>
-              <th className="px-3.5 py-2.5">Current Setup</th>
-              <th className="px-3.5 py-2.5 text-right">Current (INR)</th>
-              <th className="px-3.5 py-2.5">India-Optimized Target</th>
-              <th className="px-3.5 py-2.5 text-right">Optimized (INR)</th>
-              <th className="px-3.5 py-2.5 text-right">Saved / mo</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-800/70">
-            {scan.costBreakdown.map((row) => (
-              <tr key={row.resource} className="hover:bg-slate-900/40">
-                <td className="px-3.5 py-2.5 font-medium text-slate-200">
-                  {row.resource}
-                </td>
-                <td className="px-3.5 py-2.5 text-slate-400">{row.currentSetup}</td>
-                <td className="px-3.5 py-2.5 text-right font-mono text-slate-300">
-                  ₹{row.currentMonthlyInr.toLocaleString("en-IN")}
-                </td>
-                <td className="px-3.5 py-2.5 text-emerald-300/90">
-                  {row.optimizedSetup}
-                </td>
-                <td className="px-3.5 py-2.5 text-right font-mono text-emerald-300">
-                  ₹{row.optimizedMonthlyInr.toLocaleString("en-IN")}
-                </td>
-                <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-emerald-400">
-                  +₹{row.monthlySavingsInr.toLocaleString("en-IN")}
-                </td>
+      {/* USD-to-INR Cost Comparison */}
+      <div className="overflow-hidden rounded-lg border border-[#27272a] bg-[#111113]">
+        <div className="flex items-center justify-between border-b border-[#27272a] px-4 py-3">
+          <h2 className="text-[13px] font-semibold text-[#fafafa]">
+            USD-to-INR Cost Comparison
+          </h2>
+          <span className="font-mono text-[11px] text-[#a1a1aa] tabular-nums">
+            FX: 1 USD = ₹86.50
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-[#27272a] bg-[#0e0e10] text-[11px] font-medium text-[#a1a1aa]">
+              <tr>
+                <th className="px-4 py-2.5">Resource</th>
+                <th className="px-4 py-2.5">Current Setup</th>
+                <th className="px-4 py-2.5 text-right">Current INR</th>
+                <th className="px-4 py-2.5">India Target</th>
+                <th className="px-4 py-2.5 text-right">Optimized INR</th>
+                <th className="px-4 py-2.5 text-right">Saved/mo</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="divide-y divide-[#27272a]">
+              {scan.costBreakdown.map((row) => (
+                <tr
+                  key={row.resource}
+                  className="transition-colors hover:bg-[#18181b]"
+                >
+                  <td className="px-4 py-2.5 font-medium text-[#fafafa]">
+                    {row.resource}
+                  </td>
+                  <td className="px-4 py-2.5 text-[#a1a1aa]">{row.currentSetup}</td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#d4d4d8]">
+                    ₹{row.currentMonthlyInr.toLocaleString("en-IN")}
+                  </td>
+                  <td className="px-4 py-2.5 text-[#d4d4d8]">{row.optimizedSetup}</td>
+                  <td className="px-4 py-2.5 text-right font-mono tabular-nums text-[#fafafa]">
+                    ₹{row.optimizedMonthlyInr.toLocaleString("en-IN")}
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono font-medium tabular-nums text-[#10b981]">
+                    +₹{row.monthlySavingsInr.toLocaleString("en-IN")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
   );

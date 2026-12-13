@@ -1,17 +1,11 @@
 "use client";
 
 import { ScanResult } from "@/lib/types";
-import {
-  AlertTriangle,
-  IndianRupee,
-  Gauge,
-  ShieldCheck,
-} from "lucide-react";
 
-function scoreTone(score: number) {
-  if (score >= 75) return "text-emerald-400 border-emerald-500/30 bg-emerald-500/10";
-  if (score >= 45) return "text-amber-400 border-amber-500/30 bg-amber-500/10";
-  return "text-rose-400 border-rose-500/30 bg-rose-500/10";
+function miniBarColor(score: number) {
+  if (score >= 75) return "bg-[#10b981]";
+  if (score >= 45) return "bg-[#f59e0b]";
+  return "bg-[#ef4444]";
 }
 
 export function ScoreCards({ scan }: { scan: ScanResult }) {
@@ -25,140 +19,119 @@ export function ScoreCards({ scan }: { scan: ScanResult }) {
             100
         )
       : 0;
+  const savingsPct =
+    scan.totalCurrentMonthlyInr > 0
+      ? Math.round((scan.monthlySavingsInr / scan.totalCurrentMonthlyInr) * 100)
+      : 0;
+
+  const statusLabel =
+    scan.overallScore >= 75
+      ? { text: "Healthy", cls: "text-[#10b981]" }
+      : scan.overallScore >= 45
+        ? { text: "Warning", cls: "text-[#f59e0b]" }
+        : { text: "Critical", cls: "text-[#ef4444]" };
+
+  const subScores = [
+    { label: "DPDP", value: scan.scores.dpdp },
+    { label: "Cost", value: scan.scores.costEfficiency },
+    { label: "RTT", value: scan.scores.latency },
+    { label: "Sec", value: scan.scores.security },
+  ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {/* Overall Readiness */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d1424]/90 p-5 shadow-lg shadow-black/20">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            India Readiness Score
-          </span>
-          <ShieldCheck className="h-4 w-4 text-emerald-400" />
+    <div className="grid grid-cols-1 divide-y divide-[#27272a] rounded-lg border border-[#27272a] bg-[#111113] sm:grid-cols-2 sm:divide-y-0 xl:grid-cols-4 xl:divide-x">
+      {/* Column 1: India Readiness */}
+      <div className="flex flex-col justify-between p-4 sm:border-b sm:border-r sm:border-[#27272a] xl:border-b-0 xl:border-r-0">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-[#a1a1aa]">India Readiness</span>
+          <span className={`font-medium ${statusLabel.cls}`}>{statusLabel.text}</span>
         </div>
-        <div className="mt-3 flex items-baseline gap-2.5">
-          <span className="text-3xl font-bold tracking-tight text-white">
-            {scan.overallScore}
-          </span>
-          <span className="text-sm text-slate-400">/ 100</span>
-          <span
-            className={`ml-auto rounded-full border px-2 py-0.5 text-xs font-medium ${scoreTone(
-              scan.overallScore
-            )}`}
-          >
-            {scan.overallScore >= 75
-              ? "Production Ready"
-              : scan.overallScore >= 45
-                ? "Needs Hardening"
-                : "High Risk"}
-          </span>
+        <div className="mt-2 font-mono text-[28px] font-semibold leading-tight tracking-tight text-[#fafafa] tabular-nums">
+          {scan.overallScore}
+          <span className="text-base font-normal text-[#71717a]">/100</span>
         </div>
-        <div className="mt-4 grid grid-cols-4 gap-1.5 text-center text-[11px]">
-          <div className="rounded bg-slate-900/90 px-1.5 py-1">
-            <div className="text-slate-400">DPDP</div>
-            <div className="font-semibold text-slate-200">{scan.scores.dpdp}</div>
-          </div>
-          <div className="rounded bg-slate-900/90 px-1.5 py-1">
-            <div className="text-slate-400">Cost</div>
-            <div className="font-semibold text-slate-200">{scan.scores.costEfficiency}</div>
-          </div>
-          <div className="rounded bg-slate-900/90 px-1.5 py-1">
-            <div className="text-slate-400">RTT</div>
-            <div className="font-semibold text-slate-200">{scan.scores.latency}</div>
-          </div>
-          <div className="rounded bg-slate-900/90 px-1.5 py-1">
-            <div className="text-slate-400">Sec</div>
-            <div className="font-semibold text-slate-200">{scan.scores.security}</div>
-          </div>
+        <div className="mt-3 grid grid-cols-4 gap-2">
+          {subScores.map((s) => (
+            <div key={s.label}>
+              <div className="h-1 w-full overflow-hidden rounded-full bg-[#27272a]">
+                <div
+                  className={`h-full rounded-full ${miniBarColor(s.value)}`}
+                  style={{ width: `${s.value}%` }}
+                />
+              </div>
+              <div className="mt-1 flex items-center justify-between text-[10px] text-[#a1a1aa]">
+                <span>{s.label}</span>
+                <span className="font-mono tabular-nums text-[#d4d4d8]">{s.value}</span>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
-      {/* INR Savings */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d1424]/90 p-5 shadow-lg shadow-black/20">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            Monthly INR Savings
-          </span>
-          <IndianRupee className="h-4 w-4 text-emerald-400" />
-        </div>
-        <div className="mt-3 flex items-baseline gap-2">
-          <span className="text-3xl font-bold tracking-tight text-emerald-400">
-            ₹{scan.monthlySavingsInr.toLocaleString("en-IN")}
-          </span>
-          <span className="text-xs text-slate-400">/ month</span>
-        </div>
-        <div className="mt-3 space-y-1 text-xs text-slate-400">
-          <div className="flex justify-between">
-            <span>Current USD→INR spend:</span>
-            <span className="font-mono text-slate-200">
-              ₹{scan.totalCurrentMonthlyInr.toLocaleString("en-IN")}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span>Optimized India infra:</span>
-            <span className="font-mono text-emerald-300">
-              ₹{scan.totalOptimizedMonthlyInr.toLocaleString("en-IN")}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* India Latency */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d1424]/90 p-5 shadow-lg shadow-black/20">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            India User RTT
-          </span>
-          <Gauge className="h-4 w-4 text-cyan-400" />
-        </div>
-        <div className="mt-3 flex items-baseline gap-2">
-          <span className="text-3xl font-bold tracking-tight text-white">
-            ~{scan.estimatedIndiaRttMs}ms
-          </span>
-          {latencyReductionPct > 0 && (
-            <span className="ml-auto rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-xs font-medium text-cyan-300">
-              → {scan.optimizedIndiaRttMs}ms (-{latencyReductionPct}%)
+      {/* Column 2: Monthly Savings */}
+      <div className="flex flex-col justify-between p-4 sm:border-b sm:border-[#27272a] xl:border-b-0">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-[#a1a1aa]">Monthly Savings</span>
+          {savingsPct > 0 && (
+            <span className="rounded border border-[#10b981]/25 bg-[#10b981]/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#10b981] tabular-nums">
+              -{savingsPct}%
             </span>
           )}
         </div>
-        <div className="mt-3 space-y-1 text-xs text-slate-400">
-          <div className="flex justify-between gap-2">
-            <span>Detected Region:</span>
-            <span className="truncate font-mono text-slate-200">
-              {scan.detectedRegion}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span>Target Local PoP:</span>
-            <span className="font-mono text-cyan-300">ap-south-1 / BLR</span>
-          </div>
+        <div className="mt-2 font-mono text-[28px] font-semibold leading-tight tracking-tight text-[#10b981] tabular-nums">
+          ₹{scan.monthlySavingsInr.toLocaleString("en-IN")}
+          <span className="text-sm font-normal text-[#71717a]">/mo</span>
+        </div>
+        <div className="mt-3 font-mono text-[11px] text-[#a1a1aa] tabular-nums">
+          ₹{scan.totalCurrentMonthlyInr.toLocaleString("en-IN")} →{" "}
+          <span className="text-[#fafafa]">
+            ₹{scan.totalOptimizedMonthlyInr.toLocaleString("en-IN")}
+          </span>
         </div>
       </div>
 
-      {/* Findings Summary */}
-      <div className="rounded-xl border border-slate-800/90 bg-[#0d1424]/90 p-5 shadow-lg shadow-black/20">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            Detected Violations
-          </span>
-          <AlertTriangle className="h-4 w-4 text-amber-400" />
+      {/* Column 3: India User RTT */}
+      <div className="flex flex-col justify-between p-4 sm:border-r sm:border-[#27272a] xl:border-r-0">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-[#a1a1aa]">India User RTT</span>
+          {latencyReductionPct > 0 && (
+            <span className="rounded border border-[#10b981]/25 bg-[#10b981]/10 px-1.5 py-0.5 font-mono text-[11px] font-medium text-[#10b981] tabular-nums">
+              -{latencyReductionPct}%
+            </span>
+          )}
         </div>
-        <div className="mt-3 flex items-baseline gap-2">
-          <span className="text-3xl font-bold tracking-tight text-white">
-            {scan.findings.length}
-          </span>
-          <span className="text-xs text-slate-400">
-            across {scan.scannedFiles.length} file{scan.scannedFiles.length === 1 ? "" : "s"}
+        <div className="mt-2 font-mono text-[26px] font-semibold leading-tight tracking-tight text-[#fafafa] tabular-nums">
+          ~{scan.estimatedIndiaRttMs}ms{" "}
+          <span className="text-base font-normal text-[#71717a]">→</span>{" "}
+          <span className="text-[#10b981]">{scan.optimizedIndiaRttMs}ms</span>
+        </div>
+        <div className="mt-3 truncate font-mono text-[11px] text-[#a1a1aa]">
+          {scan.detectedRegion} → ap-south-1
+        </div>
+      </div>
+
+      {/* Column 4: Audit Findings */}
+      <div className="flex flex-col justify-between p-4">
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-medium text-[#a1a1aa]">Audit Findings</span>
+          <span className="font-mono text-[11px] text-[#71717a] tabular-nums">
+            {scan.scannedFiles.length} file{scan.scannedFiles.length === 1 ? "" : "s"}
           </span>
         </div>
-        <div className="mt-4 flex items-center gap-2 text-xs">
-          <span className="rounded-md border border-rose-500/30 bg-rose-500/10 px-2 py-0.5 font-medium text-rose-300">
-            {criticalCount} Critical
+        <div className="mt-2 font-mono text-[28px] font-semibold leading-tight tracking-tight text-[#fafafa] tabular-nums">
+          {scan.findings.length}{" "}
+          <span className="font-sans text-base font-normal text-[#a1a1aa]">issues</span>
+        </div>
+        <div className="mt-3 flex items-center gap-3 text-[11px] text-[#a1a1aa]">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#ef4444]" />
+            <span className="font-mono tabular-nums text-[#e4e4e7]">{criticalCount}</span> Critical
           </span>
-          <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-medium text-amber-300">
-            {highCount} High
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#f59e0b]" />
+            <span className="font-mono tabular-nums text-[#e4e4e7]">{highCount}</span> High
           </span>
-          <span className="ml-auto font-mono text-slate-400">
+          <span className="ml-auto font-mono text-[#71717a] tabular-nums">
             ₹{scan.annualSavingsInr.toLocaleString("en-IN")}/yr
           </span>
         </div>
