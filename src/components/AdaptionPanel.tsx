@@ -2,8 +2,16 @@
 
 import { useState } from "react";
 import { AdaptionRemediation, ScanResult } from "@/lib/types";
-import { ArrowUp, Check, Copy, Loader2, RefreshCw } from "lucide-react";
-import { SectionHeader, StatusBadge } from "./ui/Primitives";
+import {
+  ArrowUp,
+  Check,
+  Clock,
+  Copy,
+  FileCode2,
+  Loader2,
+  RefreshCw,
+} from "lucide-react";
+import { SectionTitle, StatusPill } from "./ui/Primitives";
 
 const QUICK_QUESTIONS = [
   "Rack'Em Migration Plan?",
@@ -23,12 +31,14 @@ export function AdaptionPanel({
   loading,
   selectedModel,
   onRunRemediation,
+  onInspectFile,
 }: {
   scan: ScanResult;
   remediation: AdaptionRemediation | null;
   loading: boolean;
   selectedModel: string;
   onRunRemediation: (model?: string) => void;
+  onInspectFile: (path: string) => void;
 }) {
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [question, setQuestion] = useState("");
@@ -79,19 +89,25 @@ export function AdaptionPanel({
     }
   };
 
+  const topFinding = scan.findings[0];
+  const rootCauseSummary = topFinding
+    ? `${topFinding.ruleId} in ${topFinding.file}:${topFinding.line} — ${topFinding.impact}`
+    : "No critical misconfigurations detected in the scanned files.";
+  const businessImpactSummary = `Unremediated posture retains ~₹${scan.monthlySavingsInr.toLocaleString("en-IN")}/month (₹${scan.annualSavingsInr.toLocaleString("en-IN")}/year) in avoidable spend and ~${scan.estimatedIndiaRttMs}ms India user latency.`;
+
   return (
     <section
       id="ai-architect"
-      className="rounded-lg border border-[#262932] bg-[#16181d] p-5"
+      className="rounded-lg border border-slate-200 bg-white p-6"
     >
-      <SectionHeader
-        level="05"
-        title="Adaption AI Architect & Remediation"
-        description={`Grounded synthesis of deterministic findings into copyable patches via ${selectedModel}.`}
-        rightSlot={
+      <SectionTitle
+        eyebrow="05 · Engineering Intelligence"
+        title="RackGuard AI Architect"
+        subtitle={`Actionable architecture diagnosis and ready-to-apply diffs synthesized by Adaption AI (${selectedModel}).`}
+        actions={
           <div className="flex flex-wrap items-center gap-2">
             {remediation && (
-              <StatusBadge
+              <StatusPill
                 tone={
                   remediation.telemetry.mode === "live-adaption"
                     ? "emerald"
@@ -102,86 +118,124 @@ export function AdaptionPanel({
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${
                     remediation.telemetry.mode === "live-adaption"
-                      ? "bg-emerald-400"
-                      : "bg-amber-400"
+                      ? "bg-emerald-600"
+                      : "bg-amber-500"
                   }`}
                 />
-                {remediation.telemetry.mode === "live-adaption" ? "Live" : "Fallback"}{" "}
-                · {(remediation.telemetry.latencyMs / 1000).toFixed(1)}s
+                {remediation.telemetry.mode === "live-adaption" ? "Live" : "Fallback"} ·{" "}
+                {(remediation.telemetry.latencyMs / 1000).toFixed(1)}s
                 {remediation.telemetry.totalTokens
                   ? ` · ${remediation.telemetry.totalTokens.toLocaleString("en-IN")} tok`
                   : ""}
-              </StatusBadge>
+              </StatusPill>
             )}
             <button
               type="button"
               disabled={loading}
               onClick={() => onRunRemediation(selectedModel)}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#262932] bg-[#1c1f26] px-3 text-xs font-medium text-[#f3f4f6] transition-colors hover:border-[#353945] disabled:opacity-50"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-50 disabled:opacity-50"
             >
               {loading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <RefreshCw className="h-3.5 w-3.5" />
               )}
-              Regenerate
+              Regenerate Analysis
             </button>
           </div>
         }
       />
 
       {loading && !remediation ? (
-        <div className="mt-6 flex items-center justify-center gap-2 rounded-md border border-[#262932] bg-[#111215] py-14 text-sm text-[#9ca3af]">
-          <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
-          Generating remediation plan and diffs with {selectedModel}...
+        <div className="mt-6 flex items-center justify-center gap-2 rounded-md border border-slate-200 bg-slate-50 py-14 text-sm text-slate-600">
+          <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
+          Synthesizing architecture diagnosis and unified diffs via {selectedModel}...
         </div>
       ) : remediation ? (
-        <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* Left 5 cols: Diagnosis + Priority Remediation + Ask Architect */}
-          <div className="space-y-4 lg:col-span-5">
-            <div className="rounded-md border border-[#262932] bg-[#111215] p-4">
-              <div className="text-xs font-medium text-[#9ca3af]">
-                Executive Diagnosis
+        <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {/* Left 5 cols: Diagnosis, Root Cause, Business Impact, Priority Remediation & Follow-up */}
+          <div className="space-y-5 lg:col-span-5">
+            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+              <div>
+                <div className="text-xs font-semibold text-slate-500">
+                  Executive Diagnosis
+                </div>
+                <p className="mt-1.5 text-sm leading-relaxed text-slate-800">
+                  {remediation.executiveDiagnosis}
+                </p>
               </div>
-              <p className="mt-2 text-[13px] leading-relaxed text-[#e5e7eb]">
-                {remediation.executiveDiagnosis}
-              </p>
-            </div>
 
-            <div className="space-y-2">
-              <div className="text-xs font-medium text-[#9ca3af]">
-                Priority Remediation Sequence
-              </div>
-              {remediation.priorityPlan.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-md border border-[#262932] bg-[#111215] p-3.5"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-2.5">
-                      <span className="font-mono text-xs font-semibold text-emerald-400">
-                        0{idx + 1}
-                      </span>
-                      <span className="text-[13px] font-medium text-[#f3f4f6]">
-                        {item.step}
-                      </span>
-                    </div>
-                    <span className="shrink-0 rounded border border-[#262932] bg-[#1c1f26] px-2 py-0.5 font-mono text-[11px] text-[#9ca3af]">
-                      {item.effort}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 pl-6 text-xs leading-relaxed text-[#9ca3af]">
-                    {item.rationale}
+              <div className="grid gap-3 border-t border-slate-200 pt-3 text-xs sm:grid-cols-2">
+                <div>
+                  <div className="font-semibold text-slate-700">Primary Root Cause</div>
+                  <p className="mt-1 leading-relaxed text-slate-600">
+                    {rootCauseSummary}
                   </p>
                 </div>
-              ))}
+                <div>
+                  <div className="font-semibold text-slate-700">Business Impact</div>
+                  <p className="mt-1 leading-relaxed text-slate-600">
+                    {businessImpactSummary}
+                  </p>
+                </div>
+              </div>
             </div>
 
-            {/* Interactive Architect Q&A */}
-            <div className="space-y-3 rounded-md border border-[#262932] bg-[#111215] p-4">
+            {/* Priority Remediation */}
+            <div>
+              <div className="mb-2.5 text-xs font-semibold text-slate-700">
+                Priority Remediation Sequence
+              </div>
+              <div className="divide-y divide-slate-200 rounded-md border border-slate-200 bg-white">
+                {remediation.priorityPlan.map((item, idx) => (
+                  <div key={idx} className="p-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-2.5">
+                        <span className="font-mono text-xs font-semibold text-emerald-700">
+                          0{idx + 1}
+                        </span>
+                        <span className="text-sm font-medium text-slate-900">
+                          {item.step}
+                        </span>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-600">
+                        <Clock className="h-3 w-3 text-slate-400" />
+                        {item.effort}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 pl-6 text-xs leading-relaxed text-slate-600">
+                      {item.rationale}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Relevant Source Files */}
+            <div>
+              <div className="mb-2 text-xs font-semibold text-slate-700">
+                Relevant Source Files
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {scan.scannedFiles.map((f) => (
+                  <button
+                    key={f.path}
+                    type="button"
+                    onClick={() => onInspectFile(f.path)}
+                    className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-xs text-slate-700 transition-colors hover:border-slate-300 hover:bg-white"
+                  >
+                    <FileCode2 className="h-3.5 w-3.5 text-slate-400" />
+                    {f.path}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Integrated Architect Query Bar */}
+            <div className="space-y-3 rounded-md border border-slate-200 bg-slate-50/70 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium text-[#f3f4f6]">
-                  Ask RackGuard Architect
+                <span className="text-xs font-semibold text-slate-800">
+                  Query Architecture Assistant
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_QUESTIONS.map((label) => (
@@ -189,7 +243,7 @@ export function AdaptionPanel({
                       key={label}
                       type="button"
                       onClick={() => submitQuestion(label)}
-                      className="rounded border border-[#262932] bg-[#1c1f26] px-2 py-1 text-[11px] text-[#d1d5db] transition-colors hover:border-[#353945] hover:text-[#f3f4f6]"
+                      className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:border-slate-300"
                     >
                       {label}
                     </button>
@@ -208,14 +262,14 @@ export function AdaptionPanel({
                   type="text"
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
-                  placeholder="Ask about DPDP clauses, RDS sizing, or migration..."
-                  className="h-9 flex-1 rounded-md border border-[#262932] bg-[#0b0c0e] px-3 text-xs text-[#f3f4f6] placeholder:text-[#6b7280] focus:border-[#f3f4f6] focus:outline-none"
+                  placeholder="Ask about DPDP compliance, Rack'Em migration, or RDS sizing..."
+                  className="h-9 flex-1 rounded-md border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
                 />
                 <button
                   type="submit"
                   disabled={asking || !question.trim()}
-                  aria-label="Send question"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#f3f4f6] text-[#0b0c0e] transition-opacity hover:opacity-90 disabled:opacity-40"
+                  aria-label="Ask RackGuard Architect"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-900 text-white transition-opacity hover:bg-slate-800 disabled:opacity-40"
                 >
                   {asking ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -230,15 +284,15 @@ export function AdaptionPanel({
                   {qaHistory.map((item, idx) => (
                     <div
                       key={idx}
-                      className="rounded border border-[#262932] bg-[#0b0c0e] p-3 text-xs"
+                      className="rounded border border-slate-200 bg-white p-3 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-medium text-[#f3f4f6]">{item.q}</span>
-                        <span className="shrink-0 font-mono text-[11px] text-[#6b7280] tabular-nums">
+                        <span className="font-semibold text-slate-900">{item.q}</span>
+                        <span className="shrink-0 font-mono text-[11px] text-slate-400 tabular-nums">
                           {item.latencyMs}ms
                         </span>
                       </div>
-                      <div className="mt-1.5 whitespace-pre-line leading-relaxed text-[#9ca3af]">
+                      <div className="mt-1.5 whitespace-pre-line leading-relaxed text-slate-700">
                         {item.a}
                       </div>
                     </div>
@@ -248,29 +302,29 @@ export function AdaptionPanel({
             </div>
           </div>
 
-          {/* Right 7 cols: Full-width Diffs */}
+          {/* Right 7 cols: Proposed Changes (Unified Diffs) */}
           <div className="space-y-4 lg:col-span-7">
-            <div className="text-xs font-medium text-[#9ca3af]">
-              Recommended Infrastructure &amp; Application Patches
+            <div className="text-xs font-semibold text-slate-700">
+              Proposed Changes &amp; Unified Diffs
             </div>
             {remediation.patches.map((patch, idx) => (
               <div
                 key={idx}
-                className="overflow-hidden rounded-md border border-[#262932] bg-[#0b0c0e]"
+                className="overflow-hidden rounded-md border border-slate-800 bg-[#0f172a]"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#262932] bg-[#111215] px-4 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900 px-4 py-2.5">
                   <div className="min-w-0">
                     <span className="font-mono text-xs font-semibold text-emerald-400">
                       {patch.file}
                     </span>
-                    <span className="ml-2 text-xs text-[#9ca3af]">
+                    <span className="ml-2 text-xs text-slate-400">
                       — {patch.description}
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleCopy(patch.diff, idx)}
-                    className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded border border-[#262932] bg-[#1c1f26] px-2.5 text-xs font-medium text-[#f3f4f6] transition-colors hover:border-[#353945]"
+                    className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded border border-slate-700 bg-slate-800 px-2.5 text-xs font-medium text-slate-100 transition-colors hover:bg-slate-700"
                   >
                     {copiedIdx === idx ? (
                       <>
@@ -289,15 +343,15 @@ export function AdaptionPanel({
                 <pre className="overflow-x-auto py-3 font-mono text-xs leading-6">
                   {patch.diff.split("\n").map((line, lIdx) => {
                     const rowCls = line.startsWith("+")
-                      ? "bg-emerald-500/10 text-emerald-300"
+                      ? "bg-emerald-500/15 text-emerald-300"
                       : line.startsWith("-")
-                        ? "bg-red-500/10 text-red-300"
+                        ? "bg-red-500/15 text-red-300"
                         : line.startsWith("@@")
-                          ? "text-blue-400"
-                          : "text-[#9ca3af]";
+                          ? "text-sky-300"
+                          : "text-slate-300";
                     return (
                       <div key={lIdx} className={`flex px-4 ${rowCls}`}>
-                        <span className="mr-4 w-6 shrink-0 select-none text-right text-[#6b7280] tabular-nums">
+                        <span className="mr-4 w-6 shrink-0 select-none text-right text-slate-500 tabular-nums">
                           {lIdx + 1}
                         </span>
                         <span className="whitespace-pre">{line || " "}</span>

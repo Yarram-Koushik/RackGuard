@@ -1,15 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import { ScanResult } from "@/lib/types";
 import {
-  ArrowDown,
   ArrowRight,
+  CheckCircle2,
   Database,
   Globe,
+  Info,
   Server,
   Users,
 } from "lucide-react";
-import { SectionHeader, StatusBadge } from "./ui/Primitives";
+import { SectionTitle, StatusPill } from "./ui/Primitives";
 
 export function TopologyMap({
   scan,
@@ -20,12 +22,16 @@ export function TopologyMap({
   simulateOptimized: boolean;
   onToggleSimulate: () => void;
 }) {
+  const [selectedNodeId, setSelectedNodeId] = useState<string>(
+    scan.topology.nodes[1]?.id || scan.topology.nodes[0]?.id || "users"
+  );
+
   const nodes = scan.topology.nodes.map((n) => {
     if (!simulateOptimized) return n;
     if (n.kind === "compute") {
       return {
         ...n,
-        region: "ap-south-1 / Rack'Em BLR",
+        region: "ap-south-1 (Mumbai / Rack'Em BLR)",
         status: "healthy" as const,
         latencyMs: scan.optimizedIndiaRttMs,
       };
@@ -33,216 +39,334 @@ export function TopologyMap({
     if (n.kind === "database") {
       return {
         ...n,
-        region: "Private VPC (India)",
+        region: "Private VPC · India Region",
         status: "healthy" as const,
       };
     }
     if (n.kind === "external") {
       return {
         ...n,
-        label: "Adaption AI + PII Redactor",
-        region: "Redacted & Cached",
+        label: "Adaption AI & Redacted Telemetry",
+        region: "PII-Masked · India Gateway",
         status: "healthy" as const,
       };
     }
     return n;
   });
 
+  const activeNode = nodes.find((n) => n.id === selectedNodeId) || nodes[0];
+
   const iconFor = (kind: string) => {
-    if (kind === "users") return <Users className="h-4 w-4 text-[#9ca3af]" />;
-    if (kind === "compute") return <Server className="h-4 w-4 text-[#9ca3af]" />;
-    if (kind === "database") return <Database className="h-4 w-4 text-[#9ca3af]" />;
-    return <Globe className="h-4 w-4 text-[#9ca3af]" />;
+    if (kind === "users") return <Users className="h-4 w-4 text-slate-700" />;
+    if (kind === "compute") return <Server className="h-4 w-4 text-slate-700" />;
+    if (kind === "database") return <Database className="h-4 w-4 text-slate-700" />;
+    return <Globe className="h-4 w-4 text-slate-700" />;
   };
 
-  const statusTone = (status: "healthy" | "warning" | "critical") => {
-    if (status === "healthy") return "emerald" as const;
-    if (status === "warning") return "warning" as const;
-    return "critical" as const;
+  const nodeFindings = (kind: string) => {
+    if (kind === "users") {
+      return scan.findings.filter((f) => f.category === "india-latency");
+    }
+    if (kind === "compute") {
+      return scan.findings.filter(
+        (f) => f.ruleId.startsWith("RG-DPDP-001") || f.ruleId.startsWith("RG-SEC-003") || f.ruleId.startsWith("RG-SEC-004") || f.ruleId.startsWith("RG-SEC-005")
+      );
+    }
+    if (kind === "database") {
+      return scan.findings.filter(
+        (f) => f.ruleId.startsWith("RG-COST-002") || f.ruleId.startsWith("RG-SEC-002") || f.ruleId.startsWith("RG-COST-001")
+      );
+    }
+    return scan.findings.filter(
+      (f) => f.ruleId.startsWith("RG-DPDP-002") || f.ruleId.startsWith("RG-DPDP-003") || f.ruleId.startsWith("RG-COST-004")
+    );
   };
 
-  const statusText = (status: "healthy" | "warning" | "critical") => {
-    if (status === "healthy") return "Compliant";
-    if (status === "warning") return "Suboptimal";
-    return "Violation";
-  };
+  const totalCurrentAnnual = scan.totalCurrentMonthlyInr * 12;
+  const totalOptimizedAnnual = scan.totalOptimizedMonthlyInr * 12;
 
   return (
-    <div className="space-y-6">
-      {/* LEVEL 2: Infrastructure Intelligence — Architecture & Data Residency Flow */}
+    <div className="space-y-8">
+      {/* Architecture & Data Residency Canvas */}
       <section
         id="architecture"
-        className="rounded-lg border border-[#262932] bg-[#16181d] p-5"
+        className="rounded-lg border border-slate-200 bg-white p-6"
       >
-        <SectionHeader
-          level="02"
-          title="Architecture & Data Residency Flow"
-          description={
-            simulateOptimized
-              ? `Target India-first state: ~${scan.optimizedIndiaRttMs}ms user RTT and DPDP-compliant local residency.`
-              : `Current production path: ~${scan.estimatedIndiaRttMs}ms RTT via ${scan.detectedRegion}.`
-          }
-          rightSlot={
-            <div className="flex flex-wrap items-center gap-2">
-              <StatusBadge tone={simulateOptimized ? "emerald" : "warning"}>
-                {simulateOptimized
-                  ? `Target · ${scan.optimizedIndiaRttMs}ms RTT`
-                  : `Current · ${scan.estimatedIndiaRttMs}ms RTT`}
-              </StatusBadge>
+        <SectionTitle
+          eyebrow="02 · Infrastructure & Data Residency"
+          title="Architecture & Data Residency Canvas"
+          subtitle="Click any infrastructure tier to inspect regional placement, DPDP Act compliance, and latency contribution."
+          actions={
+            <div className="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5 text-xs">
               <button
                 type="button"
-                onClick={onToggleSimulate}
-                className={`inline-flex h-8 items-center gap-2 rounded-md border px-3 text-xs font-medium transition-colors ${
-                  simulateOptimized
-                    ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/15"
-                    : "border-[#262932] bg-[#1c1f26] text-[#f3f4f6] hover:border-[#353945]"
+                onClick={() => simulateOptimized && onToggleSimulate()}
+                className={`rounded px-3 py-1 font-medium transition-colors ${
+                  !simulateOptimized
+                    ? "bg-white text-slate-900 shadow-2xs"
+                    : "text-slate-600 hover:text-slate-900"
                 }`}
               >
-                {simulateOptimized ? "View Current State" : "Simulate Target State"}
+                Current Architecture
+              </button>
+              <button
+                type="button"
+                onClick={() => !simulateOptimized && onToggleSimulate()}
+                className={`inline-flex items-center gap-1.5 rounded px-3 py-1 font-medium transition-colors ${
+                  simulateOptimized
+                    ? "bg-emerald-700 text-white"
+                    : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                {simulateOptimized && <CheckCircle2 className="h-3.5 w-3.5" />}
+                Proposed India Target
               </button>
             </div>
           }
         />
 
-        {/* Responsive Sequence: Horizontal pipeline on xl, clean stacked/2-col on smaller screens, zero text clipping */}
-        <div className="mt-5 flex flex-col gap-3 xl:flex-row xl:items-stretch xl:gap-2">
-          {nodes.map((node, idx) => {
-            const edge = scan.topology.edges[idx];
-            const edgeTone = simulateOptimized
-              ? "healthy"
-              : edge?.status || "healthy";
-            const edgeLabel = simulateOptimized
-              ? idx === 0
-                ? `${scan.optimizedIndiaRttMs}ms India RTT`
-                : idx === 1
-                  ? "Private VPC · Zero NAT"
-                  : "PII Redacted"
-              : edge?.label || "";
+        {/* Blueprint Canvas */}
+        <div className="mt-5 rounded-lg border border-slate-200 bg-slate-50/70 p-5">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {nodes.map((node, idx) => {
+              const edge = scan.topology.edges[idx];
+              const isSelected = activeNode?.id === node.id;
+              const tone =
+                node.status === "healthy"
+                  ? "emerald"
+                  : node.status === "warning"
+                    ? "warning"
+                    : "critical";
+              const statusText =
+                node.status === "healthy"
+                  ? "India-Ready"
+                  : node.status === "warning"
+                    ? "Optimization Needed"
+                    : "Residency / Risk";
 
-            const lineColor =
-              edgeTone === "critical"
-                ? "text-red-400 border-red-500/30 bg-red-500/5"
-                : edgeTone === "warning"
-                  ? "text-amber-400 border-amber-500/30 bg-amber-500/5"
-                  : "text-emerald-400 border-emerald-500/30 bg-emerald-500/5";
+              const nextHopLabel = simulateOptimized
+                ? idx === 0
+                  ? `${scan.optimizedIndiaRttMs}ms India PoP`
+                  : idx === 1
+                    ? "Private VPC · No NAT Tax"
+                    : "PII Redacted"
+                : edge?.label;
 
-            return (
-              <div
-                key={node.id}
-                className="flex flex-1 flex-col gap-2 xl:flex-row xl:items-center"
-              >
-                <div className="flex h-full min-w-[200px] flex-1 flex-col justify-between rounded-md border border-[#262932] bg-[#111215] p-4">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#262932] bg-[#1c1f26]">
-                        {iconFor(node.kind)}
+              return (
+                <div key={node.id} className="flex flex-col justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedNodeId(node.id)}
+                    className={`flex h-full w-full flex-col justify-between rounded-md border bg-white p-4 text-left transition-colors ${
+                      isSelected
+                        ? "border-slate-900 ring-1 ring-slate-900/15"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50">
+                            {iconFor(node.kind)}
+                          </div>
+                          <div>
+                            <div className="font-mono text-[11px] text-slate-400">
+                              TIER 0{idx + 1}
+                            </div>
+                            <div className="text-sm font-semibold leading-snug text-slate-900">
+                              {node.label}
+                            </div>
+                          </div>
+                        </div>
                       </div>
-                      <span className="text-[13px] font-semibold leading-snug text-[#f3f4f6]">
-                        {node.label}
-                      </span>
-                    </div>
-                    <StatusBadge tone={statusTone(node.status)}>
-                      {statusText(node.status)}
-                    </StatusBadge>
-                  </div>
 
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[#262932] pt-2.5 text-xs">
-                    <span className="font-mono text-[#9ca3af]">{node.region}</span>
-                    {typeof node.latencyMs === "number" && (
-                      <span className="font-mono font-medium text-[#f3f4f6] tabular-nums">
-                        ~{node.latencyMs}ms
-                      </span>
-                    )}
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <StatusPill tone={tone}>{statusText}</StatusPill>
+                        {typeof node.latencyMs === "number" && (
+                          <span className="font-mono text-xs font-medium text-slate-700 tabular-nums">
+                            ~{node.latencyMs}ms RTT
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-4 border-t border-slate-100 pt-2.5 text-xs text-slate-600">
+                      <span className="font-mono">{node.region}</span>
+                    </div>
+                  </button>
+
+                  {idx < nodes.length - 1 && nextHopLabel && (
+                    <div className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-slate-500">
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                      <span>Next hop: {nextHopLabel}</span>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Contextual Selected Node Inspector Strip */}
+          {activeNode && (
+            <div className="mt-5 rounded-md border border-slate-200 bg-white p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <Info className="h-4 w-4 text-slate-500" />
+                  <span className="text-sm font-semibold text-slate-900">
+                    {activeNode.label}
+                  </span>
+                  <span className="font-mono text-xs text-slate-500">
+                    ({activeNode.region})
+                  </span>
+                </div>
+                <span className="text-xs text-slate-500">
+                  {simulateOptimized
+                    ? "Simulated India-first target active"
+                    : "Current scanned deployment"}
+                </span>
+              </div>
+
+              <div className="mt-3 grid grid-cols-1 gap-3 border-t border-slate-100 pt-3 text-xs sm:grid-cols-3">
+                <div>
+                  <div className="text-slate-500">Data Residency Status</div>
+                  <div className="mt-1 font-medium text-slate-900">
+                    {activeNode.status === "healthy"
+                      ? "Compliant · Domestic India traffic / storage"
+                      : "Cross-border exposure under DPDP Act 2023 §16"}
                   </div>
                 </div>
-
-                {idx < nodes.length - 1 && edge && (
-                  <div className="flex shrink-0 items-center justify-center xl:flex-col xl:px-1">
-                    <div
-                      className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 text-[11px] font-medium xl:flex-col xl:gap-1 xl:border-0 xl:bg-transparent xl:px-0 ${lineColor}`}
-                    >
-                      <ArrowDown className="h-3.5 w-3.5 xl:hidden" />
-                      <ArrowRight className="hidden h-3.5 w-3.5 xl:block" />
-                      <span className="text-center leading-tight xl:max-w-[96px]">
-                        {edgeLabel}
-                      </span>
-                    </div>
+                <div>
+                  <div className="text-slate-500">Linked Audit Findings</div>
+                  <div className="mt-1 font-medium text-slate-900">
+                    {nodeFindings(activeNode.kind).length > 0
+                      ? nodeFindings(activeNode.kind)
+                          .map((f) => f.ruleId)
+                          .join(", ")
+                      : "No direct rule violations in this tier"}
                   </div>
-                )}
+                </div>
+                <div>
+                  <div className="text-slate-500">Proposed India Target</div>
+                  <div className="mt-1 font-medium text-emerald-700">
+                    {activeNode.kind === "users"
+                      ? `Edge TLS termination (~${scan.optimizedIndiaRttMs}ms RTT)`
+                      : activeNode.kind === "compute"
+                        ? "ap-south-1 / Rack'Em Bengaluru NVMe"
+                        : activeNode.kind === "database"
+                          ? "Private VPC Postgres + Gateway Endpoints"
+                          : "Adaption AI + Deterministic PII Redactor"}
+                  </div>
+                </div>
               </div>
-            );
-          })}
+            </div>
+          )}
         </div>
       </section>
 
-      {/* LEVEL 3: Financial Intelligence — USD-to-INR Cost Comparison */}
+      {/* Financial Intelligence: USD-to-INR Cost Comparison */}
       <section
         id="finops"
-        className="overflow-hidden rounded-lg border border-[#262932] bg-[#16181d]"
+        className="rounded-lg border border-slate-200 bg-white"
       >
-        <div className="border-b border-[#262932] p-5">
-          <SectionHeader
-            level="03"
-            title="USD-to-INR Cost Comparison"
-            description="Monthly infrastructure cost modeled at ₹86.50/USD comparing current cloud setup vs India-optimized deployment."
-            rightSlot={
-              <StatusBadge tone="emerald" className="font-mono tabular-nums">
-                Annual Savings: ₹{scan.annualSavingsInr.toLocaleString("en-IN")}/yr
-              </StatusBadge>
-            }
+        <div className="border-b border-slate-200 p-6">
+          <SectionTitle
+            eyebrow="03 · Financial Intelligence"
+            title="USD-to-INR Infrastructure Spend Analysis"
+            subtitle="Resource-level monthly and annualized cost comparison modeled at ₹86.50/USD."
           />
+
+          {/* Summary Bar (Typographic, divided by hairlines) */}
+          <div className="mt-5 grid grid-cols-1 divide-y divide-slate-200 rounded-md border border-slate-200 bg-slate-50/70 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            <div className="px-4 py-3">
+              <div className="text-xs text-slate-500">Current Annual Run Rate</div>
+              <div className="mt-1 font-mono text-lg font-semibold text-slate-900 tabular-nums">
+                ₹{totalCurrentAnnual.toLocaleString("en-IN")}/yr
+              </div>
+            </div>
+            <div className="px-4 py-3">
+              <div className="text-xs text-slate-500">India-Optimized Run Rate</div>
+              <div className="mt-1 font-mono text-lg font-semibold text-slate-900 tabular-nums">
+                ₹{totalOptimizedAnnual.toLocaleString("en-IN")}/yr
+              </div>
+            </div>
+            <div className="px-4 py-3">
+              <div className="text-xs text-slate-500">Projected Annual Savings</div>
+              <div className="mt-1 font-mono text-lg font-semibold text-emerald-700 tabular-nums">
+                +₹{scan.annualSavingsInr.toLocaleString("en-IN")}/yr
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[780px] text-left text-[13px]">
-            <thead className="border-b border-[#262932] bg-[#111215] text-xs font-medium text-[#9ca3af]">
+          <table className="w-full min-w-[780px] text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
               <tr>
-                <th className="px-5 py-3">Resource</th>
-                <th className="px-5 py-3">Current Setup</th>
-                <th className="px-5 py-3 text-right whitespace-nowrap">Current INR</th>
-                <th className="px-5 py-3">India Target</th>
-                <th className="px-5 py-3 text-right whitespace-nowrap">Optimized INR</th>
-                <th className="px-5 py-3 text-right whitespace-nowrap">Saved/month</th>
+                <th className="px-6 py-3">Resource</th>
+                <th className="px-6 py-3">Current Setup</th>
+                <th className="px-6 py-3 text-right whitespace-nowrap">Current / mo</th>
+                <th className="px-6 py-3">India Target</th>
+                <th className="px-6 py-3 text-right whitespace-nowrap">Target / mo</th>
+                <th className="px-6 py-3 text-right whitespace-nowrap">Monthly Savings</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#262932]">
-              {scan.costBreakdown.map((row) => (
-                <tr
-                  key={row.resource}
-                  className="transition-colors hover:bg-[#1c1f26]"
-                >
-                  <td className="px-5 py-3.5 font-medium text-[#f3f4f6]">
-                    {row.resource}
-                  </td>
-                  <td className="px-5 py-3.5 text-[#9ca3af]">{row.currentSetup}</td>
-                  <td className="px-5 py-3.5 text-right font-mono tabular-nums text-[#f3f4f6] whitespace-nowrap">
-                    ₹{row.currentMonthlyInr.toLocaleString("en-IN")}
-                  </td>
-                  <td className="px-5 py-3.5 text-[#d1d5db]">{row.optimizedSetup}</td>
-                  <td className="px-5 py-3.5 text-right font-mono tabular-nums text-[#f3f4f6] whitespace-nowrap">
-                    ₹{row.optimizedMonthlyInr.toLocaleString("en-IN")}
-                  </td>
-                  <td className="px-5 py-3.5 text-right font-mono font-semibold tabular-nums text-emerald-400 whitespace-nowrap">
-                    +₹{row.monthlySavingsInr.toLocaleString("en-IN")}
-                  </td>
-                </tr>
-              ))}
+            <tbody className="divide-y divide-slate-200">
+              {scan.costBreakdown.map((row) => {
+                const sharePct =
+                  scan.totalCurrentMonthlyInr > 0
+                    ? Math.round((row.currentMonthlyInr / scan.totalCurrentMonthlyInr) * 100)
+                    : 0;
+                return (
+                  <tr
+                    key={row.resource}
+                    className="transition-colors hover:bg-slate-50/80"
+                  >
+                    <td className="px-6 py-4">
+                      <div className="font-medium text-slate-900">{row.resource}</div>
+                      <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
+                        <div className="h-1 w-16 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full rounded-full bg-slate-700"
+                            style={{ width: `${sharePct}%` }}
+                          />
+                        </div>
+                        <span className="font-mono tabular-nums">{sharePct}% of spend</span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 text-xs text-slate-600">
+                      {row.currentSetup}
+                    </td>
+                    <td className="px-6 py-4 text-right font-mono text-sm text-slate-900 tabular-nums whitespace-nowrap">
+                      ₹{row.currentMonthlyInr.toLocaleString("en-IN")}
+                    </td>
+                    <td className="px-6 py-4 text-xs text-slate-700">
+                      {row.optimizedSetup}
+                    </td>
+                    <td className="px-6 py-4 text-right font-mono text-sm text-slate-900 tabular-nums whitespace-nowrap">
+                      ₹{row.optimizedMonthlyInr.toLocaleString("en-IN")}
+                    </td>
+                    <td className="px-6 py-4 text-right font-mono text-sm font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
+                      +₹{row.monthlySavingsInr.toLocaleString("en-IN")}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
-            <tfoot className="border-t border-[#262932] bg-[#111215] text-[13px] font-semibold">
+            <tfoot className="border-t border-slate-200 bg-slate-50 text-sm font-semibold">
               <tr>
-                <td className="px-5 py-3.5 text-[#f3f4f6]" colSpan={2}>
-                  Total Estimated Monthly Infrastructure Spend
+                <td className="px-6 py-3.5 text-slate-900" colSpan={2}>
+                  Total Monthly Infrastructure Expenditure
                 </td>
-                <td className="px-5 py-3.5 text-right font-mono tabular-nums text-[#f3f4f6] whitespace-nowrap">
+                <td className="px-6 py-3.5 text-right font-mono text-slate-900 tabular-nums whitespace-nowrap">
                   ₹{scan.totalCurrentMonthlyInr.toLocaleString("en-IN")}
                 </td>
-                <td className="px-5 py-3.5 text-xs font-normal text-[#9ca3af]">
-                  Mumbai / Bengaluru NVMe + Gateway Endpoints
+                <td className="px-6 py-3.5 text-xs font-normal text-slate-500">
+                  India-first right-sized architecture
                 </td>
-                <td className="px-5 py-3.5 text-right font-mono tabular-nums text-emerald-400 whitespace-nowrap">
+                <td className="px-6 py-3.5 text-right font-mono text-emerald-700 tabular-nums whitespace-nowrap">
                   ₹{scan.totalOptimizedMonthlyInr.toLocaleString("en-IN")}
                 </td>
-                <td className="px-5 py-3.5 text-right font-mono tabular-nums text-emerald-400 whitespace-nowrap">
+                <td className="px-6 py-3.5 text-right font-mono text-emerald-700 tabular-nums whitespace-nowrap">
                   +₹{scan.monthlySavingsInr.toLocaleString("en-IN")}
                 </td>
               </tr>

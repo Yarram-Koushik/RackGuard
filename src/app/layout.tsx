@@ -13,18 +13,18 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "RackGuard — Enterprise India FinOps & DPDP Compliance Platform",
+  title: "RackGuard — Enterprise Infrastructure & DPDP Compliance Intelligence",
   description:
-    "Enterprise cloud architecture auditor for Indian engineering teams: detect DPDP Act 2023 residency/PII violations, USD-to-INR egress waste, and latency bottlenecks.",
+    "India-first FinOps, latency, and DPDP Act 2023 compliance intelligence platform for cloud engineering teams.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrainsMono.variable} h-full dark antialiased`}
+      className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#0b0c0e] text-[#f3f4f6] font-sans selection:bg-emerald-500/25 selection:text-emerald-200">
+      <body className="min-h-full bg-[#f5f6f8] text-[#0f172a] font-sans selection:bg-emerald-100 selection:text-emerald-950">
         {children}
       </body>
     </html>

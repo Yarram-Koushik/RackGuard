@@ -5,41 +5,41 @@ import { Severity } from "@/lib/types";
 
 export type Tone = "neutral" | "emerald" | "critical" | "warning" | "info";
 
-const TONE_BADGE: Record<Tone, string> = {
-  neutral: "border-[#262932] bg-[#1c1f26] text-[#9ca3af]",
-  emerald: "border-emerald-500/25 bg-emerald-500/10 text-emerald-400",
-  critical: "border-red-500/25 bg-red-500/10 text-red-400",
-  warning: "border-amber-500/25 bg-amber-500/10 text-amber-400",
-  info: "border-blue-500/25 bg-blue-500/10 text-blue-400",
+const TONE_CLASSES: Record<Tone, string> = {
+  neutral: "border-slate-200 bg-slate-100 text-slate-700",
+  emerald: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  critical: "border-red-200 bg-red-50 text-red-700",
+  warning: "border-amber-200 bg-amber-50 text-amber-800",
+  info: "border-sky-200 bg-sky-50 text-sky-800",
 };
 
-const SEVERITY_CONFIG: Record<
+const SEVERITY_META: Record<
   Severity,
   { dot: string; badge: string; label: string }
 > = {
   critical: {
-    dot: "bg-red-500",
-    badge: TONE_BADGE.critical,
+    dot: "bg-red-600",
+    badge: TONE_CLASSES.critical,
     label: "Critical",
   },
   high: {
     dot: "bg-amber-500",
-    badge: TONE_BADGE.warning,
+    badge: TONE_CLASSES.warning,
     label: "High",
   },
   medium: {
-    dot: "bg-blue-400",
-    badge: TONE_BADGE.info,
+    dot: "bg-sky-500",
+    badge: TONE_CLASSES.info,
     label: "Medium",
   },
   low: {
-    dot: "bg-[#6b7280]",
-    badge: TONE_BADGE.neutral,
+    dot: "bg-slate-400",
+    badge: TONE_CLASSES.neutral,
     label: "Low",
   },
 };
 
-export function StatusBadge({
+export function StatusPill({
   tone = "neutral",
   children,
   className = "",
@@ -50,21 +50,21 @@ export function StatusBadge({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${TONE_BADGE[tone]} ${className}`}
+      className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${TONE_CLASSES[tone]} ${className}`}
     >
       {children}
     </span>
   );
 }
 
-export function SeverityIndicator({ severity }: { severity: Severity }) {
-  const cfg = SEVERITY_CONFIG[severity];
+export function SeverityBadge({ severity }: { severity: Severity }) {
+  const meta = SEVERITY_META[severity];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${cfg.badge}`}
+      className={`inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-xs font-medium whitespace-nowrap ${meta.badge}`}
     >
-      <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot}`} />
-      {cfg.label}
+      <span className={`h-1.5 w-1.5 rounded-full ${meta.dot}`} />
+      {meta.label}
     </span>
   );
 }
@@ -72,41 +72,35 @@ export function SeverityIndicator({ severity }: { severity: Severity }) {
 export function SeverityDot({ severity }: { severity: Severity }) {
   return (
     <span
-      className={`h-2 w-2 shrink-0 rounded-full ${SEVERITY_CONFIG[severity].dot}`}
-      aria-label={SEVERITY_CONFIG[severity].label}
+      className={`inline-block h-2 w-2 shrink-0 rounded-full ${SEVERITY_META[severity].dot}`}
+      aria-label={SEVERITY_META[severity].label}
     />
   );
 }
 
-export function SectionHeader({
-  level,
+export function SectionTitle({
+  eyebrow,
   title,
-  description,
-  rightSlot,
+  subtitle,
+  actions,
 }: {
-  level?: string;
+  eyebrow: string;
   title: string;
-  description?: string;
-  rightSlot?: ReactNode;
+  subtitle?: string;
+  actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="flex flex-wrap items-end justify-between gap-4">
       <div>
-        <div className="flex items-center gap-2">
-          {level && (
-            <span className="font-mono text-xs font-medium text-[#6b7280]">
-              {level}
-            </span>
-          )}
-          <h2 className="text-base font-semibold tracking-tight text-[#f3f4f6]">
-            {title}
-          </h2>
-        </div>
-        {description && (
-          <p className="mt-1 text-sm text-[#9ca3af]">{description}</p>
+        <div className="font-mono text-xs font-medium text-slate-500">{eyebrow}</div>
+        <h2 className="mt-0.5 text-lg font-semibold tracking-tight text-slate-900">
+          {title}
+        </h2>
+        {subtitle && (
+          <p className="mt-1 max-w-3xl text-sm text-slate-600">{subtitle}</p>
         )}
       </div>
-      {rightSlot && <div className="flex items-center gap-2">{rightSlot}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
