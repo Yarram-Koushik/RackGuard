@@ -105,7 +105,7 @@ export function FindingsLedger({
   return (
     <section
       id="findings"
-      className="rounded-lg border border-slate-200 bg-white"
+      className="min-w-0 max-w-full overflow-hidden rounded-lg border border-slate-200 bg-white"
     >
       <div className="border-b border-slate-200 p-6">
         <SectionTitle

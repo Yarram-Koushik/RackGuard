@@ -98,7 +98,7 @@ export function AdaptionPanel({
   return (
     <section
       id="ai-architect"
-      className="rounded-lg border border-slate-200 bg-white p-6"
+      className="min-w-0 max-w-full overflow-hidden rounded-lg border border-slate-200 bg-white p-5 sm:p-6"
     >
       <SectionTitle
         eyebrow="05 · Engineering Intelligence"
