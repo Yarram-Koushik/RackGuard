@@ -65,7 +65,7 @@ export function ScoreCards({ scan }: { scan: ScanResult }) {
     >
       <div className="grid grid-cols-1 divide-y divide-slate-200 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
         {/* Primary Focal Point: India Readiness */}
-        <div className="p-6 lg:col-span-5">
+        <div className="p-5 sm:p-6 min-w-0 lg:col-span-5">
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs font-semibold text-slate-500">
               India Readiness Index
@@ -106,7 +106,7 @@ export function ScoreCards({ scan }: { scan: ScanResult }) {
         </div>
 
         {/* Coordinated Financial & Infrastructure Summary */}
-        <div className="flex flex-col justify-between divide-y divide-slate-200 lg:col-span-7">
+        <div className="flex min-w-0 flex-col justify-between divide-y divide-slate-200 lg:col-span-7">
           {/* Top Financial Row */}
           <div className="grid grid-cols-1 divide-y divide-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
             <div className="p-6">

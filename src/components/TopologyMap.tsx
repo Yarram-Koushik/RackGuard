@@ -239,9 +239,9 @@ export function TopologyMap({
                   <div className="text-slate-500">Linked Audit Findings</div>
                   <div className="mt-1 font-medium text-slate-900">
                     {nodeFindings(activeNode.kind).length > 0
-                      ? nodeFindings(activeNode.kind)
-                          .map((f) => f.ruleId)
-                          .join(", ")
+                      ? Array.from(
+                          new Set(nodeFindings(activeNode.kind).map((f) => f.ruleId))
+                        ).join(", ")
                       : "No direct rule violations in this tier"}
                   </div>
                 </div>

@@ -498,7 +498,7 @@ export function RackGuardApp() {
       )}
 
       {/* Warm Off-White Main Intelligence Workspace */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-hidden">
         {/* Compact White Header */}
         <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
           <div className="mx-auto flex min-h-14 max-w-[1360px] flex-wrap items-center justify-between gap-3 px-4 py-2 sm:px-6 lg:px-8">
@@ -525,9 +525,11 @@ export function RackGuardApp() {
                 <span className="text-slate-500">Audit</span>
               </nav>
 
-              <StatusPill tone="neutral" className="hidden font-mono md:inline-flex">
-                {scan.detectedRegion} · {scan.estimatedIndiaRttMs}ms
-              </StatusPill>
+              <span className="hidden md:inline-flex">
+                <StatusPill tone="neutral" className="font-mono">
+                  {scan.detectedRegion} · {scan.estimatedIndiaRttMs}ms
+                </StatusPill>
+              </span>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

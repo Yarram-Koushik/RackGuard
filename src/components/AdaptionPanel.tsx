@@ -154,7 +154,7 @@ export function AdaptionPanel({
       ) : remediation ? (
         <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left 5 cols: Diagnosis, Root Cause, Business Impact, Priority Remediation & Follow-up */}
-          <div className="space-y-5 lg:col-span-5">
+          <div className="min-w-0 space-y-5 lg:col-span-5">
             <div className="rounded-md border border-slate-200 bg-slate-50/70 p-4 space-y-3">
               <div>
                 <div className="text-xs font-semibold text-slate-500">
@@ -303,7 +303,7 @@ export function AdaptionPanel({
           </div>
 
           {/* Right 7 cols: Proposed Changes (Unified Diffs) */}
-          <div className="space-y-4 lg:col-span-7">
+          <div className="min-w-0 space-y-4 lg:col-span-7">
             <div className="text-xs font-semibold text-slate-700">
               Proposed Changes &amp; Unified Diffs
             </div>
