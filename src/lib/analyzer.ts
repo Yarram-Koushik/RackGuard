@@ -91,10 +91,20 @@ export function analyzeStack(params: {
   const { projectName, sourceType, sourceLabel, files } = params;
   const findings: Finding[] = [];
   const costBreakdown: CostLineItem[] = [];
-  let seq = 1;
+  const ruleSeq = new Map<string, number>();
 
   const addFinding = (item: Omit<Finding, "id">) => {
-    findings.push({ id: `F-${seq++}`, ...item });
+    const nextIdx = (ruleSeq.get(item.ruleId) ?? 0) + 1;
+    ruleSeq.set(item.ruleId, nextIdx);
+    const isExampleOrTest = /(\.example|\.sample|example|sample|test)/i.test(item.file);
+    const confidence: "High" | "Medium" | "Low" =
+      item.confidence ?? (isExampleOrTest ? "Low" : "High");
+    findings.push({
+      id: `${item.ruleId}-${nextIdx}`,
+      confidence,
+      isPlaceholder: item.isPlaceholder ?? (isExampleOrTest && item.ruleId === "RG-SEC-001"),
+      ...item,
+    });
   };
 
   let detectedRegion = "ap-south-1 (Assumed)";
@@ -344,19 +354,27 @@ export function analyzeStack(params: {
     );
     for (const hit of secretHits) {
       if (/example|your_|changeme|placeholder|\$\{/i.test(hit.text)) continue;
+      const isSampleFile = /(\.example|\.sample|example|sample|test)/i.test(file.path);
       addFinding({
         ruleId: "RG-SEC-001",
-        title: "Hardcoded credential or connection string in repo config",
+        title: isSampleFile
+          ? "Credential pattern in example/template file (Likely placeholder)"
+          : "Hardcoded credential or connection string in repo config",
         category: "security-reliability",
-        severity: "critical",
+        severity: isSampleFile ? "low" : "critical",
         file: file.path,
         line: hit.line,
         snippet: hit.text.replace(/([:=]\s*["']?[A-Za-z0-9_:@./-]{6})[A-Za-z0-9_:@./-]+/, "$1••••••••"),
-        impact:
-          "Committed secrets allow immediate account/database takeover if pushed to a public or shared repository.",
+        impact: isSampleFile
+          ? "Likely placeholder in template file; verify real production secrets are never committed."
+          : "Committed secrets allow immediate account/database takeover if pushed to a public or shared repository.",
         monthlyInrImpact: 0,
-        fixSummary:
-          "Rotate the credential immediately and inject secrets via runtime Secret Manager / Vercel / Docker secrets.",
+        dpdpClause: "DPDP Act 2023 §8(5) (Secret & Credential Safeguards)",
+        confidence: isSampleFile ? "Low" : "High",
+        isPlaceholder: isSampleFile,
+        fixSummary: isSampleFile
+          ? "Confirm this template uses dummy values only and document runtime secret injection."
+          : "Rotate the credential immediately and inject secrets via runtime Secret Manager / Vercel / Docker secrets.",
       });
     }
 
@@ -399,6 +417,7 @@ export function analyzeStack(params: {
         impact:
           "Floating :latest tags cause silent breaking runtime updates during autoscaling or container restarts.",
         monthlyInrImpact: 0,
+        dpdpClause: "Supply-Chain & Runtime Integrity",
         fixSummary: "Pin immutable version tags (e.g., node:22.12-alpine, redis:7.4-alpine).",
       });
     }
@@ -416,6 +435,7 @@ export function analyzeStack(params: {
         impact:
           "Privileged containers disable Linux namespace isolation and allow host escape on compromise.",
         monthlyInrImpact: 0,
+        dpdpClause: "DPDP Act 2023 §8(5) (Container Isolation)",
         fixSummary: "Remove privileged: true, run as non-root user, and drop unnecessary capabilities.",
       });
     }
@@ -433,6 +453,7 @@ export function analyzeStack(params: {
         impact:
           "Processes default to UID 0 (root) inside the container, increasing blast radius of RCE bugs.",
         monthlyInrImpact: 0,
+        dpdpClause: "Least-Privilege Container Execution",
         fixSummary: "Switch to `USER node` (or dedicated app user) and `node:22-alpine` slim base.",
       });
     }

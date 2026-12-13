@@ -1,30 +1,32 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
-  variable: "--font-inter",
+const ibmPlexSans = IBM_Plex_Sans({
+  variable: "--font-ibm-plex-sans",
   subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
-const jetbrainsMono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
+const ibmPlexMono = IBM_Plex_Mono({
+  variable: "--font-ibm-plex-mono",
   subsets: ["latin"],
+  weight: ["400", "500", "600"],
 });
 
 export const metadata: Metadata = {
-  title: "RackGuard — Enterprise Infrastructure & DPDP Compliance Intelligence",
+  title: "RackGuard — India FinOps & DPDP Compliance Audit",
   description:
-    "India-first FinOps, latency, and DPDP Act 2023 compliance intelligence platform for cloud engineering teams.",
+    "Regulator-grade FinOps, data residency, latency, and DPDP Act 2023 audit platform for Indian engineering teams.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${inter.variable} ${jetbrainsMono.variable} h-full antialiased`}
+      className={`${ibmPlexSans.variable} ${ibmPlexMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full bg-[#f5f6f8] text-[#0f172a] font-sans selection:bg-emerald-100 selection:text-emerald-950">
+      <body className="min-h-full bg-[var(--bg-page)] text-[var(--text-primary)] font-sans selection:bg-blue-100 selection:text-blue-900">
         {children}
       </body>
     </html>

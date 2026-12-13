@@ -24,6 +24,8 @@ export interface Finding {
   monthlyInrImpact: number;
   dpdpClause?: string;
   fixSummary: string;
+  confidence?: "High" | "Medium" | "Low";
+  isPlaceholder?: boolean;
 }
 
 export interface CostLineItem {
@@ -88,6 +90,8 @@ export interface RemediationPatch {
 
 export interface AdaptionRemediation {
   executiveDiagnosis: string;
+  confidence?: "High" | "Medium" | "Low";
+  assumptions?: string[];
   priorityPlan: {
     step: string;
     rationale: string;

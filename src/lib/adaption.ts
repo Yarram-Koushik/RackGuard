@@ -1,4 +1,4 @@
-import { AdaptionRemediation, FileInput, ScanResult } from "./types";
+import { AdaptionRemediation, FileInput, RemediationPatch, ScanResult } from "./types";
 
 const DEFAULT_BASE_URL = "https://api.prod.adaptionlabs.ai/api/v1";
 const ALLOWED_MODELS = new Set([
@@ -29,73 +29,187 @@ function extractJsonObject(raw: string): Record<string, unknown> | null {
   }
 }
 
+/**
+ * Validates that a generated unified diff is structurally sound, has valid hunk
+ * counts, and does not place invalid Terraform blocks (e.g., ingress inside aws_nat_gateway).
+ */
+function isValidUnifiedPatch(patch: RemediationPatch, scannedFiles: FileInput[]): boolean {
+  const diff = patch.diff?.trim();
+  if (!diff) return false;
+  const lines = diff.split(/\r?\n/);
+
+  const hasHeaders =
+    lines.some((l) => l.startsWith("--- ")) && lines.some((l) => l.startsWith("+++ "));
+  const hunks = lines.filter((l) => /^@@\s+-\d+(?:,\d+)?\s+\+\d+(?:,\d+)?\s+@@/.test(l));
+  if (!hasHeaders || hunks.length === 0) return false;
+
+  // Reject invalid HCL: ingress block placed inside aws_nat_gateway
+  if (/resource\s+"aws_nat_gateway"[\s\S]*\bingress\s*\{/i.test(diff)) {
+    return false;
+  }
+
+  // Validate hunk line counts roughly reconcile with body lines
+  let idx = 0;
+  while (idx < lines.length) {
+    const m = lines[idx].match(/^@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@/);
+    if (!m) {
+      idx++;
+      continue;
+    }
+    const expectedOld = m[2] !== undefined ? Number(m[2]) : 1;
+    const expectedNew = m[4] !== undefined ? Number(m[4]) : 1;
+    let actualOld = 0;
+    let actualNew = 0;
+    idx++;
+    while (idx < lines.length && !lines[idx].startsWith("@@")) {
+      const ln = lines[idx];
+      if (ln.startsWith("+") && !ln.startsWith("+++")) actualNew++;
+      else if (ln.startsWith("-") && !ln.startsWith("---")) actualOld++;
+      else if (!ln.startsWith("\\")) {
+        actualOld++;
+        actualNew++;
+      }
+      idx++;
+    }
+    if (actualOld !== expectedOld || actualNew !== expectedNew) {
+      return false;
+    }
+  }
+
+  // Ensure file path exists in scanned files or is an explicit new helper module
+  const known = scannedFiles.some((f) => f.path === patch.file);
+  const isAllowedNewFile = patch.diff.includes("--- /dev/null");
+  return known || isAllowedNewFile;
+}
+
+function buildVerifiedFallbackPatches(files: FileInput[]): RemediationPatch[] {
+  const patches: RemediationPatch[] = [];
+  const tfFile = files.find((f) => f.path.endsWith(".tf"));
+
+  if (tfFile) {
+    const lines = tfFile.content.split(/\r?\n/);
+    const regIdx = lines.findIndex((l) => /region\s*=\s*"(us-|eu-|ap-southeast)/i.test(l));
+    if (regIdx >= 0) {
+      const start = Math.max(0, regIdx - 1);
+      const end = Math.min(lines.length, regIdx + 2);
+      const before = lines.slice(start, end);
+      const hunkLines = before.flatMap((ln, offset) => {
+        if (start + offset === regIdx) {
+          return [`-${ln}`, `+  region = "ap-south-1" # Mumbai (DPDP Act s16 residency)`];
+        }
+        return [` ${ln}`];
+      });
+      patches.push({
+        file: tfFile.path,
+        description: "Pin Terraform cloud provider region to Mumbai (ap-south-1).",
+        diff: [
+          `--- a/${tfFile.path}`,
+          `+++ b/${tfFile.path}`,
+          `@@ -${start + 1},${before.length} +${start + 1},${before.length} @@`,
+          ...hunkLines,
+        ].join("\n"),
+      });
+    }
+
+    const cidrIdx = lines.findIndex((l) => /cidr_blocks\s*=\s*\["0\.0\.0\.0\/0"\]/i.test(l));
+    if (cidrIdx >= 0) {
+      const start = Math.max(0, cidrIdx - 2);
+      const end = Math.min(lines.length, cidrIdx + 2);
+      const before = lines.slice(start, end);
+      const hunkLines = before.flatMap((ln, offset) => {
+        if (start + offset === cidrIdx) {
+          return [`-${ln}`, `+    cidr_blocks = ["10.0.0.0/16"] # Restrict DB ingress to private VPC`];
+        }
+        return [` ${ln}`];
+      });
+      patches.push({
+        file: tfFile.path,
+        description: "Restrict database security group ingress from 0.0.0.0/0 to private VPC CIDR.",
+        diff: [
+          `--- a/${tfFile.path}`,
+          `+++ b/${tfFile.path}`,
+          `@@ -${start + 1},${before.length} +${start + 1},${before.length} @@`,
+          ...hunkLines,
+        ].join("\n"),
+      });
+    }
+  }
+
+  const tsLogger = files.find((f) => /\.(ts|js)$/.test(f.path));
+  if (tsLogger) {
+    patches.push({
+      file: "src/pii-redact.ts",
+      description: "Add deterministic Indian PII redactor before application logs or telemetry leave the process.",
+      diff: [
+        "--- /dev/null",
+        "+++ b/src/pii-redact.ts",
+        "@@ -0,0 +1,8 @@",
+        "+export function redactIndianPii(input: string): string {",
+        "+  return input",
+        '+    .replace(/\\b\\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}\\b/g, "XXXX-XXXX-****")',
+        '+    .replace(/\\b[A-Z]{5}\\d{4}[A-Z]\\b/g, "*****0000*")',
+        '+    .replace(/\\b[\\w.-]+@(ok\\w+|ybl|paytm|upi|ibl)\\b/gi, "***@$1")',
+        '+    .replace(/\\b(\\+91[-\\s]?)?[6-9]\\d{9}\\b/g, "+91-******XXXX");',
+        "+}",
+      ].join("\n"),
+    });
+  }
+
+  if (patches.length === 0 && files[0]) {
+    const firstLine = files[0].content.split(/\r?\n/)[0] || "";
+    patches.push({
+      file: files[0].path,
+      description: "Add non-root execution or India-region pinning note to primary config.",
+      diff: [
+        `--- a/${files[0].path}`,
+        `+++ b/${files[0].path}`,
+        `@@ -1,1 +1,2 @@`,
+        ` ${firstLine}`,
+        `+# Target Region: ap-south-1 (Mumbai) — verify non-root runtime user`,
+      ].join("\n"),
+    });
+  }
+
+  return patches.slice(0, 2);
+}
+
 function buildFallbackRemediation(
   scan: ScanResult,
+  files: FileInput[],
   model: string,
   latencyMs: number
 ): AdaptionRemediation {
   const topFindings = scan.findings.slice(0, 3);
   return {
-    executiveDiagnosis: `${scan.projectName} scored ${scan.overallScore}/100 for India production readiness. Primary gaps are ${
-      topFindings.map((f) => f.title).join("; ") || "minor hardening improvements"
-    }. Applying the patches below saves ~₹${scan.monthlySavingsInr.toLocaleString("en-IN")}/month and cuts India RTT from ~${scan.estimatedIndiaRttMs}ms to ~${scan.optimizedIndiaRttMs}ms.`,
+    executiveDiagnosis: `${scan.projectName} scores ${scan.overallScore}/100 on India readiness. Primary risks stem from ${
+      topFindings.map((f) => f.title.toLowerCase()).join("; ") || "baseline hardening opportunities"
+    }. Addressing residency and PII safeguards first reduces statutory exposure before pursuing infrastructure cost changes.`,
+    confidence: "High",
+    assumptions: [
+      "Cost estimates model ₹86.50/USD against single-AZ or India NVMe equivalents without multi-region HA.",
+      "Latency estimates compare typical Bengaluru/Mumbai 4G/5G RTT against detected cloud region.",
+    ],
     priorityPlan: [
       {
-        step: "Pin compute & database to an Indian region",
+        step: "Pin compute and primary storage to an Indian region",
         rationale:
-          "Eliminates cross-border DPDP Act §16 exposure and drops user round-trip latency by ~85%.",
-        effort: "20 mins",
+          "Resolves cross-border DPDP Act §16 exposure and lowers round-trip latency for domestic traffic.",
+        effort: "2–4 hrs (AI est.)",
       },
       {
-        step: "Deploy deterministic PII log redaction",
+        step: "Apply deterministic PII masking prior to logging or APM export",
         rationale:
-          "Masks Aadhaar, PAN, UPI VPAs, and phone numbers before logs leave the container.",
-        effort: "15 mins",
+          "Prevents raw Aadhaar, PAN, UPI VPAs, and phone numbers from persisting in third-party logs.",
+        effort: "1–2 hrs (AI est.)",
       },
       {
-        step: "Replace NAT Gateway & oversized RDS with Indian NVMe nodes",
+        step: "Consolidate NAT egress and right-size relational database capacity",
         rationale:
-          "Removes per-GB USD egress charges and avoids 3-4x USD-to-INR managed RDS markup.",
-        effort: "45 mins",
+          "Eliminates per-GB USD egress fees after verifying backup, failover, and HA trade-offs.",
+        effort: "4–8 hrs (AI est.)",
       },
     ],
-    patches: [
-      {
-        file: "infra/main.tf",
-        description: "Pin region to Mumbai (ap-south-1) and lock Postgres ingress to private VPC.",
-        diff: `--- a/infra/main.tf
-+++ b/infra/main.tf
-@@ -1,5 +1,5 @@
- provider "aws" {
--  region = "${scan.detectedRegion.includes("us-") ? "us-east-1" : "eu-central-1"}"
-+  region = "ap-south-1" # Mumbai (DPDP India residency + ~22ms RTT)
- }
- 
- resource "aws_security_group" "db_sg" {
-   ingress {
-     from_port   = 5432
-     to_port     = 5432
-     protocol    = "tcp"
--    cidr_blocks = ["0.0.0.0/0"]
-+    cidr_blocks = ["10.0.0.0/16"] # Private VPC only
-   }
- }`,
-      },
-      {
-        file: "src/pii-redact.ts",
-        description: "DPDP §8(5) deterministic redactor for Aadhaar, PAN, UPI VPA, and Indian phone numbers.",
-        diff: `--- /dev/null
-+++ b/src/pii-redact.ts
-@@ -0,0 +1,11 @@
-+export function redactIndianPii(input: string): string {
-+  return input
-+    .replace(/\\b\\d{4}[\\s-]?\\d{4}[\\s-]?\\d{4}\\b/g, "XXXX-XXXX-****") // Aadhaar
-+    .replace(/\\b[A-Z]{5}\\d{4}[A-Z]\\b/g, "*****0000*") // PAN
-+    .replace(/\\b[\\w.-]+@(ok\\w+|ybl|paytm|upi|ibl)\\b/gi, "***@$1") // UPI VPA
-+    .replace(/\\b(\\+91[-\\s]?)?[6-9]\\d{9}\\b/g, "+91-******XXXX");
-+}`,
-      },
-    ],
+    patches: buildVerifiedFallbackPatches(files),
     telemetry: {
       mode: "deterministic-fallback",
       model,
@@ -120,33 +234,43 @@ export async function generateAdaptionRemediation(params: {
 
   const startedAt = Date.now();
   if (!apiKey) {
-    return buildFallbackRemediation(scan, model, Date.now() - startedAt);
+    return buildFallbackRemediation(scan, files, model, Date.now() - startedAt);
   }
 
   const compactFindings = scan.findings.slice(0, 8).map((f) => ({
+    id: f.id,
     ruleId: f.ruleId,
     severity: f.severity,
     file: f.file,
     line: f.line,
     title: f.title,
     dpdpClause: f.dpdpClause || null,
-    monthlyInrImpact: f.monthlyInrImpact,
   }));
 
-  const compactFiles = files.slice(0, 4).map((f) => ({
+  const numberedFiles = files.slice(0, 4).map((f) => ({
     path: f.path,
-    content: f.content.slice(0, 1800),
+    numberedLines: f.content
+      .split(/\r?\n/)
+      .slice(0, 80)
+      .map((line, i) => `${i + 1}: ${line}`)
+      .join("\n"),
   }));
 
   const systemPrompt = [
-    "You are RackGuard Principal Architect, specialized in Indian cloud infrastructure, FinOps (INR optimization, Rack'Em/India regions), and India DPDP Act 2023 compliance.",
-    "Given deterministic static-analysis findings and source snippets, output ONLY valid JSON matching this exact schema:",
+    "You are RackGuard Principal Architect specializing in Indian cloud infrastructure, FinOps, and DPDP Act 2023 compliance.",
+    "STRICT ACCURACY RULES:",
+    "1. Only modify resource blocks and files that actually exist in the provided scanned files. Never invent Terraform resources or fake line numbers.",
+    "2. Keep HCL attributes strictly inside valid resource types (for example, `ingress` blocks belong ONLY inside `aws_security_group`, NEVER inside `aws_nat_gateway`).",
+    "3. Every unified diff MUST have exact `--- a/<path>`, `+++ b/<path>`, and accurate `@@ -start,count +start,count @@` hunk line counts matching the context/`-`/`+` lines.",
+    "4. Output effort estimates as realistic ranges with `(AI est.)` (e.g., `2-4 hrs (AI est.)`). State uncertainty honestly.",
+    "Output ONLY valid JSON matching:",
     "{",
-    '  "executiveDiagnosis": "2-3 crisp sentences summarizing risk, INR savings, and India latency gain",',
-    '  "priorityPlan": [{ "step": "...", "rationale": "...", "effort": "15 mins" }],',
-    '  "patches": [{ "file": "path/to/file", "description": "what this fixes", "diff": "unified diff with ---/+++/@@ lines" }]',
+    '  "executiveDiagnosis": "Concise 2-sentence diagnosis with a clear lead sentence; do not repeat headline rupee totals.",',
+    '  "confidence": "High" | "Medium" | "Low",',
+    '  "assumptions": ["short assumption 1", "short assumption 2"],',
+    '  "priorityPlan": [{ "step": "...", "rationale": "...", "effort": "2-4 hrs (AI est.)" }],',
+    '  "patches": [{ "file": "exact/file/path", "description": "what this fixes", "diff": "valid unified diff" }]',
     "}",
-    "Provide 3 priorityPlan items and 2 concrete unified diff patches directly referencing the scanned files. No markdown wrapper outside JSON.",
   ].join("\n");
 
   const userPrompt = JSON.stringify({
@@ -154,9 +278,8 @@ export async function generateAdaptionRemediation(params: {
     overallScore: scan.overallScore,
     detectedRegion: scan.detectedRegion,
     estimatedIndiaRttMs: scan.estimatedIndiaRttMs,
-    monthlySavingsInr: scan.monthlySavingsInr,
     findings: compactFindings,
-    files: compactFiles,
+    files: numberedFiles,
   });
 
   try {
@@ -173,15 +296,15 @@ export async function generateAdaptionRemediation(params: {
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
         ],
-        temperature: 0.2,
-        max_tokens: 1400,
+        temperature: 0.15,
+        max_tokens: 1500,
       }),
       signal: AbortSignal.timeout(22000),
     });
 
     const latencyMs = Date.now() - startedAt;
     if (!res.ok) {
-      return buildFallbackRemediation(scan, model, latencyMs);
+      return buildFallbackRemediation(scan, files, model, latencyMs);
     }
 
     const payload = (await res.json()) as {
@@ -197,21 +320,40 @@ export async function generateAdaptionRemediation(params: {
       !Array.isArray(parsed.priorityPlan) ||
       !Array.isArray(parsed.patches)
     ) {
-      return buildFallbackRemediation(scan, model, latencyMs);
+      return buildFallbackRemediation(scan, files, model, latencyMs);
     }
+
+    const candidatePatches: RemediationPatch[] = parsed.patches
+      .slice(0, 3)
+      .map((patch: Record<string, unknown>) => ({
+        file: String(patch.file || ""),
+        description: String(patch.description || "Hardening & region patch"),
+        diff: String(patch.diff || ""),
+      }))
+      .filter((p) => isValidUnifiedPatch(p, files));
+
+    const verifiedPatches =
+      candidatePatches.length > 0 ? candidatePatches : buildVerifiedFallbackPatches(files);
+
+    const conf =
+      parsed.confidence === "Low" || parsed.confidence === "Medium"
+        ? parsed.confidence
+        : "High";
 
     return {
       executiveDiagnosis: parsed.executiveDiagnosis,
+      confidence: conf,
+      assumptions: Array.isArray(parsed.assumptions)
+        ? parsed.assumptions.slice(0, 3).map((a) => String(a))
+        : [
+            "Assumes target workloads migrate to single-AZ India nodes without cross-region active-active failover.",
+          ],
       priorityPlan: parsed.priorityPlan.slice(0, 4).map((p: Record<string, unknown>) => ({
         step: String(p.step || "Remediate configuration"),
         rationale: String(p.rationale || ""),
-        effort: String(p.effort || "15 mins"),
+        effort: String(p.effort || "2-4 hrs (AI est.)"),
       })),
-      patches: parsed.patches.slice(0, 3).map((patch: Record<string, unknown>) => ({
-        file: String(patch.file || "infra/main.tf"),
-        description: String(patch.description || "Hardening & region patch"),
-        diff: String(patch.diff || ""),
-      })),
+      patches: verifiedPatches,
       telemetry: {
         mode: "live-adaption",
         model,
@@ -221,7 +363,7 @@ export async function generateAdaptionRemediation(params: {
       },
     };
   } catch {
-    return buildFallbackRemediation(scan, model, Date.now() - startedAt);
+    return buildFallbackRemediation(scan, files, model, Date.now() - startedAt);
   }
 }
 
@@ -246,7 +388,7 @@ export async function askRackGuardArchitect(params: {
 
   if (!apiKey) {
     return {
-      answer: `Based on the deterministic scan of ${scan.projectName} (${scan.overallScore}/100), prioritize fixing ${scan.findings[0]?.title || "region pinning"} first to save ~₹${scan.monthlySavingsInr.toLocaleString("en-IN")}/mo and achieve ~${scan.optimizedIndiaRttMs}ms India RTT.`,
+      answer: `Based on the deterministic scan of ${scan.projectName} (${scan.overallScore}/100), prioritize fixing ${scan.findings[0]?.title || "region pinning"} first to mitigate compliance risk and target ~${scan.optimizedIndiaRttMs}ms India RTT.`,
       mode: "deterministic-fallback",
       model,
       latencyMs: Date.now() - startedAt,
@@ -267,7 +409,7 @@ export async function askRackGuardArchitect(params: {
           {
             role: "system",
             content:
-              "You are RackGuard Architect, an expert in Indian cloud FinOps (INR), Rack'Em/AWS Mumbai infrastructure, latency optimization, and DPDP Act 2023. Answer concisely in 3-5 bullet points grounded strictly in the provided scan summary.",
+              "You are RackGuard Architect, an expert in Indian cloud FinOps (INR), Rack'Em/AWS Mumbai infrastructure, latency optimization, and DPDP Act 2023. Answer concisely in 3-5 bullet points grounded strictly in the provided scan summary. Never invent Terraform resources.",
           },
           {
             role: "user",
@@ -278,6 +420,7 @@ export async function askRackGuardArchitect(params: {
               rttMs: scan.estimatedIndiaRttMs,
               monthlySavingsInr: scan.monthlySavingsInr,
               findings: scan.findings.slice(0, 6).map((f) => ({
+                id: f.id,
                 ruleId: f.ruleId,
                 title: f.title,
                 file: f.file,
@@ -286,7 +429,7 @@ export async function askRackGuardArchitect(params: {
             })}\n\nDeveloper question: ${question}`,
           },
         ],
-        temperature: 0.25,
+        temperature: 0.2,
         max_tokens: 550,
       }),
       signal: AbortSignal.timeout(18000),
@@ -311,7 +454,7 @@ export async function askRackGuardArchitect(params: {
     };
   } catch {
     return {
-      answer: `Based on ${scan.projectName}'s scan (${scan.overallScore}/100), migrating from ${scan.detectedRegion} to an Indian region cuts RTT from ${scan.estimatedIndiaRttMs}ms to ~${scan.optimizedIndiaRttMs}ms and saves ~₹${scan.monthlySavingsInr.toLocaleString("en-IN")}/month.`,
+      answer: `Based on ${scan.projectName}'s scan (${scan.overallScore}/100), migrating from ${scan.detectedRegion} to an Indian region reduces RTT from ~${scan.estimatedIndiaRttMs}ms to ~${scan.optimizedIndiaRttMs}ms.`,
       mode: "deterministic-fallback",
       model,
       latencyMs: Date.now() - startedAt,
