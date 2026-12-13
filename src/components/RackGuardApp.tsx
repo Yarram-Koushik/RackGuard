@@ -588,7 +588,7 @@ export function RackGuardApp() {
         </header>
 
         {/* Main Workspace Canvas */}
-        <main className="mx-auto w-full max-w-[1360px] flex-1 space-y-8 px-4 py-6 sm:px-6 lg:px-8">
+        <main className="mx-auto w-full min-w-0 max-w-[1360px] flex-1 space-y-8 overflow-x-hidden px-4 py-6 sm:px-6 lg:px-8">
           {/* Contextual GitHub Repo Scanner */}
           {sourceMode === "github" && (
             <section className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">

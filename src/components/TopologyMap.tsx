@@ -86,7 +86,7 @@ export function TopologyMap({
   const totalOptimizedAnnual = scan.totalOptimizedMonthlyInr * 12;
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 w-full space-y-8">
       {/* Architecture & Data Residency Canvas */}
       <section
         id="architecture"

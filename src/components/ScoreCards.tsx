@@ -61,7 +61,7 @@ export function ScoreCards({ scan }: { scan: ScanResult }) {
     <section
       id="overview"
       aria-label="Executive Intelligence Overview"
-      className="overflow-hidden rounded-lg border border-slate-200 bg-white"
+      className="min-w-0 w-full overflow-hidden rounded-lg border border-slate-200 bg-white"
     >
       <div className="grid grid-cols-1 divide-y divide-slate-200 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
         {/* Primary Focal Point: India Readiness */}
